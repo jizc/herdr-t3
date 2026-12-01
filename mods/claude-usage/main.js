@@ -30,7 +30,10 @@ async function usage() {
     headers: { Authorization: `Bearer ${await token()}`, "anthropic-beta": "oauth-2025-04-20", "User-Agent": "herdr-claude-usage" },
   });
   if (!res.ok) {
-    throw new Error(res.status === 401 ? "Login expired: open Claude Code to renew it" : `Usage unavailable (${res.status})`);
+    const e = /** @type {Error & { limited?: boolean }} */ (new Error(res.status === 401 ? "Login expired: open Claude Code to renew it"
+      : res.status === 429 ? "Rate limited: trying again later" : `Usage unavailable (${res.status})`));
+    e.limited = res.status === 429;
+    throw e;
   }
   const u = /** @type {any} */ (await res.json());
   // `limits` lists every window, a model's own weekly one included (kind weekly_scoped, its model's name in scope).
@@ -83,20 +86,27 @@ function resets(at) {
   return `resets on ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()]} ${time}`;
 }
 
+// The last answer and when to ask next, kept across reloads (each install restarts the mod): a restart shows the numbers at
+// once and asks only when they're due, as the endpoint answers 429 to a burst of asks.
+const SAVED = "claude-usage.saved";
+const saved = () => { try { return JSON.parse(localStorage.getItem(SAVED) ?? "null"); } catch { return null; } };
+
 export default class ClaudeUsage extends View {
   init(_props, cx) {
-    this.windows = [];
-    this.error = null;
-    this.failures = 0;
-    this.next = 0;
-    this.last = 0;
+    const s = saved();
+    this.windows = s?.windows ?? [];
+    this.error = s?.error ?? null;
+    this.limited = Boolean(s?.limited);
+    this.failures = s?.failures ?? 0;
+    this.next = s?.next ?? 0;
+    this.last = s?.last ?? 0;
     this.busy = false;
     // The hover card's state, as details.js keeps it.
     this.hovered = null;
     this.details = null;
     this.detailsOut = null;
     if (checking()) return;
-    this.load(cx);
+    if (Date.now() >= this.next) this.load(cx);
     // Each minute: the reset times move on, and a due fetch goes out.
     cx.timer.every(60_000, (cx) => { if (Date.now() >= this.next) this.load(cx); else cx.notify(); });
   }
@@ -110,15 +120,19 @@ export default class ClaudeUsage extends View {
       try {
         this.windows = await usage();
         this.error = null;
+        this.limited = false;
         this.failures = 0;
         this.next = Date.now() + EVERY;
       } catch (e) {
+        // The numbers it had stay up: a failure says so beside them.
         this.failures++;
         this.error = e?.message ?? String(e);
+        this.limited = Boolean(e?.limited);
         this.next = Date.now() + backoff(this.failures);
       }
       this.last = Date.now();
       this.busy = false;
+      localStorage.setItem(SAVED, JSON.stringify({ windows: this.windows, error: this.error, limited: this.limited, failures: this.failures, next: this.next, last: this.last }));
       cx.notify();
     });
   }
@@ -184,7 +198,7 @@ export default class ClaudeUsage extends View {
       .role("button").accessibility_label("Refresh Claude usage")
       .on_click((_e, cx) => this.load(cx, true))
       .when(Boolean(note), (el) => el.child(h_flex().h(HEAD).px(8).items_center().min_w(0).text_size(10.5)
-        .child(div().min_w(0).truncate().text_color(this.error ? t.blocked : t.dim).child(note))))
+        .child(div().min_w(0).truncate().text_color(this.error && !this.limited ? t.blocked : t.dim).child(note))))
       .children(this.windows.map((w, n) => bar(w, `claude-${n}`)));
   }
 }
