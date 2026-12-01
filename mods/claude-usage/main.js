@@ -4,8 +4,9 @@
 // ~/.claude/.credentials.json: only read, never refreshed (that could sign Claude Code out) and never stored.
 // After the Command Center layout's cc-usage (github.com/digitaltracer/herdr-plugins), which reads the macOS Keychain.
 
-import { View, div } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { View, div, svg } from "gpui-kit";
+import { v_flex, h_flex, Popup } from "gpui-base";
+import { detailsAt, detailsCard, detailsFor, detailsLine } from "./details.js";
 import { checking, home, readTextFile, run, theme } from "herdr";
 
 const EVERY = 3 * 60_000, MAX_WAIT = 15 * 60_000;
@@ -55,7 +56,20 @@ function pace(w) {
   const length = w.minutes * 60_000;
   const elapsed = Math.max(0, Math.min(1, (length - (w.resetsAt - Date.now())) / length));
   const gap = w.used - elapsed * 100;
-  return { elapsed: elapsed * 100, word: gap > 5 ? "ahead of pace" : gap < -5 ? "under pace" : "on pace" };
+  return { elapsed: elapsed * 100, word: gap > 5 ? "ahead of pace" : gap < -5 ? "under pace" : "on pace", icon: gap > 5 ? "trending-up" : gap < -5 ? "trending-down" : "gauge" };
+}
+
+// The hover card's reset line, as T3 Code's: "Resets in 20h 19m · tomorrow at 11:59".
+function resetsCard(at) {
+  const left = at - Date.now();
+  if (left <= 0) return "Resetting now";
+  const m = Math.round(left / 60_000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60;
+  const span = d ? `${d}d ${h}h` : h ? `${h}h ${mm}m` : `${mm}m`;
+  const when = new Date(at), time = when.toTimeString().slice(0, 5), today = new Date();
+  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  const day = when.toDateString() === today.toDateString() ? "today" : when.toDateString() === tomorrow.toDateString() ? "tomorrow"
+    : `on ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][when.getDay()]}`;
+  return `Resets in ${span} · ${day} at ${time}`;
 }
 
 // "resets in 25m", "resets at 14:20" (today), "resets on Mon 02:29" (another day).
@@ -77,6 +91,10 @@ export default class ClaudeUsage extends View {
     this.next = 0;
     this.last = 0;
     this.busy = false;
+    // The hover card's state, as details.js keeps it.
+    this.hovered = null;
+    this.details = null;
+    this.detailsOut = null;
     if (checking()) return;
     this.load(cx);
     // Each minute: the reset times move on, and a due fetch goes out.
@@ -125,7 +143,24 @@ export default class ClaudeUsage extends View {
       const fill = segments.length ? segments : [{ used: 2, color }];
       // Pace: a tick where even spending would be by now, and a word beside the percentage; ahead of it is amber.
       const p = pace(w);
-      return v_flex().id(key).h(ROW).justify_center().gap(4)
+      // Hovered, a card as the Inbox's beside the sidebar: what's left, the pace, when it resets.
+      const up = this.details === key || this.detailsOut === key;
+      const icon = (name, color = t.muted) => svg(`mods/claude-usage/icons/${name}.svg`).size(12).flex_none().text_color(color);
+      const card = () => detailsCard(this, t, key, `${w.label}: ${Math.round(100 - w.used)}% left`, [
+        p && detailsLine(t, icon(p.icon, p.word === "ahead of pace" ? t.working : t.muted),
+          `${p.word[0].toUpperCase()}${p.word.slice(1)} · ${Math.round(100 - p.elapsed)}% of the window left`),
+        w.resetsAt && detailsLine(t, icon("clock"), resetsCard(w.resetsAt)),
+        ...parts.map((part) => detailsLine(t, div().size(8).mx(2).flex_none().rounded(4).bg(t.accent), `${part.name}: ${Math.round(part.used)}% of the weekly limit`)),
+        detailsLine(t, icon("rotate-cw"), "Click to refresh"),
+      ]).ml(18);
+      const hover = (on, cx) => {
+        if (on) { this.hovered = key; detailsFor(this, key, cx); }
+        else if (this.hovered === key) { this.hovered = null; detailsFor(this, null, cx); }
+        cx.notify();
+      };
+      return v_flex().id(key).relative().h(ROW).justify_center().gap(4)
+        .on_hover(hover).on_mouse_move((e) => detailsAt(this, key, e))
+        .child(Popup.new(`details-${key}`, div()).absolute().top(-1).right(-1).size(1).when(up, (pop) => pop.content(card())))
         .child(h_flex().justify_between().text_size(11.5)
           .child(div().text_color(t.muted).child(w.label))
           .child(h_flex().gap(6).items_center()
