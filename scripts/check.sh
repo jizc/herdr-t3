@@ -79,7 +79,7 @@ for f in $(grep -rlE --include='*.js' --exclude=gpui-kit.d.ts 'openOverlay|mod\.
   own=$(basename "$(dirname "$f")")
   for m in $(grep -hoE 'openOverlay\(\{ *mod: *("[a-z0-9-]+"|MOD)|mod\.open", *\{ *name: *"[a-z0-9-]+"|"mod\.open:[a-z0-9-]+"' "$f" \
       | sed -E "s/.*MOD$/$own/; s/.*[\":]([a-z0-9-]+)\"?$/\1/" | sort -u); do
-    jq -e --arg s "mod:$m" --arg own "$m.close" '.[$s]["cmd-w"] == "overlay.close" or .[$s]["cmd-w"] == $own' keys.json >/dev/null || { echo "FAIL keys.json has no mod:$m section closing it with cmd-w ($f opens it)"; fail=1; }
+    jq -e --arg s "mod:$m" --arg own "$m.close" '(.[$s]["cmd-w"] // .[$s]["ctrl-shift-w"]) as $k | $k == "overlay.close" or $k == $own' keys.json >/dev/null || { echo "FAIL keys.json has no mod:$m section closing it with cmd-w or ctrl-shift-w ($f opens it)"; fail=1; }
   done
 done
 
