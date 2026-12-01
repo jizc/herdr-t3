@@ -1,8 +1,8 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, Popup } from "gpui-base";
-import { settings, props } from "herdr";
+import { settings, props, spaces, panes, notify } from "herdr";
 import { namer } from "./name.js";
-import { projectMark } from "./project.js";
+import { projectMark, spaceTint, tintRow, STRIPE, isIconFile, setCustomIcon } from "./project.js";
 import { glow, tip, tipMark, keyOf } from "./tip.js";
 import { MOTION } from "./motion.js";
 import { detailsLive, detailsFor, detailsLine, detailsCard } from "./details.js";
@@ -20,6 +20,14 @@ import { worktreeLabel } from "./worktree.js";
 const settleKey = () => keyOf("t3-tabs.settle") ? "t3-tabs.settle" : "t3-inbox.settle";
 
 // Time left on a snooze, rounded up as T3's: 10m, 3h, 2d.
+// An image from the repo, dropped on an agent's row, becomes its space's project icon, as on the space's row in t3-spaces.
+function dropIcon(id, paths) {
+  const space = spaces().find((s) => s.id === id);
+  const path = space && paths?.find(isIconFile);
+  if (!path) return notify({ title: "Not an image", body: "Drop an SVG, PNG, JPEG, GIF, WebP or ICO file from the space's repo.", level: "warning" });
+  setCustomIcon(space, path, panes()).catch((e) => notify({ title: "Couldn't set icon", body: e?.message ?? String(e), level: "error" }));
+}
+
 function left(ms, now) {
   const m = Math.max(1, Math.ceil((ms - now) / 60000));
   return m < 60 ? `${m}m` : m < 1440 ? `${Math.ceil(m / 60)}h` : `${Math.ceil(m / 1440)}d`;
@@ -40,6 +48,12 @@ export function inboxRowView(view, t, model, actions, drag) {
   // A button's icon and text brighten together: a hover style reaches the text but not the svg, so it's state.
   const lit = (id, color) => (view.hot === id ? t.foreground : color);
   // A space's mark, as t3-spaces draws it.
+  // A space's color: a stripe down the row's left edge and, selected, a border of it (the other lists' fill would flood a
+  // card). An uncolored space's row is as before.
+  const colored = (id, on) => (el) => {
+    const c = spaceTint(sp.find((s) => s.id === id), ps);
+    return c ? tintRow(el.relative().pl(8 + STRIPE), on, c, 6) : el;
+  };
   const avatar = (id, name, size) => projectMark("mods/t3-inbox", sp.find((s) => s.id === id) ?? { name: name ?? "" }, size, t, ps);
   // A control's label in a row belongs to the same group as the row's card, so it too opens at once.
   const delay = detailsLive(view) ? 0 : 150;
@@ -172,7 +186,8 @@ export function inboxRowView(view, t, model, actions, drag) {
       // A working row recedes until it's hovered or in view, as T3's.
       .when(!ghost, (el) => el.opacity(running(a) && !woke(a) && !on && !over ? 0.7 : 1).transition("opacity", MOTION));
     return (ghost ? base : row(base, a, details).role("button").accessibility_label(title(a)).on_hover(hover(a)).when(Boolean(menuMod), context(a))
-      .on_click(open(a)).on_size_change((size) => { view.cardH = size.height / zoom; }))
+      .on_click(open(a)).on_size_change((size) => { view.cardH = size.height / zoom; }).on_drop((e) => dropIcon(a.space, e.paths)))
+      .map(colored(a.space, on))
       .when(on, (el) => el.bg(t.selected))
       .when(!on && !ghost && !dragging && !view.sweep?.moved, (el) => el.when(menu, (m) => m.bg(t.hover)).hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)))
       .child(h_flex().h(20).gap(6).items_center().text_size(12).text_color(t.dim)
@@ -219,7 +234,8 @@ export function inboxRowView(view, t, model, actions, drag) {
       ? h_flex().gap(4).items_center().text_color(t.accent).child(svg("mods/t3-inbox/icons/alarm-clock.svg").size(12).flex_none().text_color(t.accent)).child(left(napUntil(a), now))
       : !ghost && ago(settledAt(a)[0], now);
     const base = h_flex().id(`${ghost ? "ghost-" : ""}slim-${a.address}`).h(SLIM).px(8).gap(10).flex_none().items_center().rounded(6);
-    return (ghost ? base : row(base, a, details).role("button").accessibility_label(title(a)).on_hover(hover(a)).when(Boolean(menuMod), context(a)).on_click(open(a)))
+    return (ghost ? base : row(base, a, details).role("button").accessibility_label(title(a)).on_hover(hover(a)).when(Boolean(menuMod), context(a)).on_click(open(a)).on_drop((e) => dropIcon(a.space, e.paths)))
+      .map(colored(a.space, on))
       .when(on, (el) => el.bg(t.selected))
       .when(!on && !ghost && !dragging && !view.sweep?.moved, (el) => el.hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected)))
       .child(h_flex().id(`slim-mark-${a.address}`).size(16).flex_none().items_center().justify_center().opacity(bright ? 1 : 0.4).transition("opacity", MOTION).child(ghost ? mark : tipMark(view, t, `slim-space-${a.address}`, a.space_name, mark, { delay })))

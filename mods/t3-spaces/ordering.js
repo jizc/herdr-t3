@@ -42,7 +42,7 @@ export function spaceOrdering({ spaces, panes, machines, run, home, facts, shown
       top.members = kids.map(k => k.w.id);
       top.kids = kids.length;
       top.hiding = kids.filter(k => !keep(k)).length;
-      kids.forEach((k, n) => out.push({ ...k, folded: closed && !keep(k), tree: closed || n === kids.length - 1 ? "└─" : "├─" }));
+      kids.forEach((k, n) => out.push({ ...k, parent: top.w.id, folded: closed && !keep(k), tree: closed || n === kids.length - 1 ? "└─" : "├─" }));
     };
     for (const r of list) {
       if (r.g?.linked && (mains.has(r.g.repo) || trees.get(r.g.repo).length > 1)) {

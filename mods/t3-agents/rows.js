@@ -1,12 +1,13 @@
 // The agents list's rows and group headers, including their leaving ghosts.
 import { div, svg } from "gpui-kit";
 import { h_flex, Popup } from "gpui-base";
-import { run } from "herdr";
+import { run, shared } from "herdr";
 import { namer } from "./name.js";
 import { focusAgent } from "./zoom.js";
 import { kidStatus, kidTree } from "./tree.js";
 import { statusMark, STATUS_WORD } from "./status-mark.js";
-import { projectMark } from "./project.js";
+import { projectMark, tintRow, STRIPE } from "./project.js";
+import { KEY } from "./store.js";
 import { glow, hoverKept, tip, tipMark } from "./tip.js";
 import { detailsFor, detailsAt, detailsLine, detailsCard } from "./details.js";
 import { programIcon } from "./program.js";
@@ -36,8 +37,13 @@ function duration(ms) {
 const agentMenu = (view, address) => (_e, cx) => { detailsFor(view, null, cx); openMenu(view, "agent", { address }, cx); };
 
 // `ghost`: drawn for its leaving, without handlers or ids the list uses.
+// A space's color as t3-spaces shows it (a worktree wears its checkout's), else its own while that list hasn't run.
+const tintOf = (space) => (shared(KEY.tintShown) ?? shared(KEY.tint) ?? {})[space];
+
 function agentSubRow(view, t, s, st, shown, card, ghost) {
   const k = s.k;
+  // Its parent's space: the same shift as the parent's row, so the tree lines still meet its icon.
+  const color = tintOf(s.space), sh = color ? STRIPE : 0;
   const pic = programIcon(k.program, 14, t.foreground);
   const on = k.address === shown;
   const name = k.name || k.template || k.program?.name || k.address;
@@ -45,7 +51,7 @@ function agentSubRow(view, t, s, st, shown, card, ghost) {
   const over = !ghost && (view.hovered === rowId || within(view, [rowId]));
   const base = h_flex()
     .relative()
-    .pl(28 + s.depth * 20)
+    .pl(28 + sh + s.depth * 20)
     .pr(8)
     .rounded(6)
     .h(ROW)
@@ -54,10 +60,11 @@ function agentSubRow(view, t, s, st, shown, card, ghost) {
     .gap(10)
     .text_size(14)
     .when(on, (el) => el.bg(t.selected))
+    .map((el) => tintRow(el, on, color, 6))
     // Upstream's 9px turn, hung from each ancestor's icon center (16px, then every 20px), ending 4px short of this icon.
     .children(s.lines.flatMap((l, j) => [
-      l === "│" || l === "├" ? div().absolute().left(15.25 + 20 * j).top(0).bottom(-STACK).w(1.5).bg(t.input) : null,
-      l === "├" || l === "└" ? div().absolute().left(15.25 + 20 * j).top(-4).h(22).w(9.75).border_l(1.5).border_b(1.5).rounded_bl(6).border_color(t.input) : null,
+      l === "│" || l === "├" ? div().absolute().left(15.25 + sh + 20 * j).top(0).bottom(-STACK).w(1.5).bg(t.input) : null,
+      l === "├" || l === "└" ? div().absolute().left(15.25 + sh + 20 * j).top(-4).h(22).w(9.75).border_l(1.5).border_b(1.5).rounded_bl(6).border_color(t.input) : null,
     ].filter(Boolean)))
     .child(h_flex().size(16).flex_none().items_center().justify_center()
       .when(Boolean(pic), el => el.child(pic)))
@@ -102,7 +109,9 @@ export function agentEntries(view, t, { list, all, shown, ps, sp, now, byPriorit
     const subs = kidTree(all, a.address);
     const r = { key: a.address, h: ROW + STACK, el: () => row(a, subs), ghost: () => row(a, subs, true) };
     // A sub-agent with no pane of its own isn't in agents(): it's placed by the agent it hangs from, and has no branch to name, as its folder may be another worktree.
-    const sub = (s) => {
+    // A sub-agent has no pane of its own: it wears its parent's space's color.
+    const sub = (kid) => {
+      const s = { ...kid, space: a.space };
       const st = kidStatus(s.k, listed);
       return { key: `sub-${s.k.address}`, h: ROW + STACK,
         el: () => agentSubRow(view, t, s, st, shown, (name, key) => details(list.find((x) => x.address === s.k.address) ?? { ...s.k, space: a.space, space_name: a.space_name }, name, key)),
@@ -191,10 +200,11 @@ export function agentEntries(view, t, { list, all, shown, ps, sp, now, byPriorit
     const lead = (subs.length ? button(t, ghost ? undefined : iconId, { size: "tiny", surface: "row", label: view.isFolded(a.address) ? "Expand sub-agents" : "Collapse sub-agents", hot: !ghost && view.hot === iconId })
       : h_flex().size(16).flex_none().items_center().justify_center()).when(Boolean(pic), el => el.child(pic));
     const time = div().flex_none().text_size(12).text_color(t.dim).opacity(offer ? 0 : 1).transition("opacity", MOTION).when(Boolean(since), el => el.child(duration(now - since)));
+    const color = tintOf(a.space);
     const base = h_flex()
       .relative()
       .w_full().min_w(0)
-      .px(8)
+      .pl(8 + (color ? STRIPE : 0)).pr(8)
       .h(ROW)
       .flex_none()
       .rounded(6)
@@ -202,6 +212,7 @@ export function agentEntries(view, t, { list, all, shown, ps, sp, now, byPriorit
       .gap(10)
       .opacity(st === "working" && !on && !offer ? 0.7 : 1)
       .when(on, (el) => el.bg(t.selected))
+      .map((el) => tintRow(el, on, color, 6))
       .child(ghost ? lead : lead.id(iconId)
         .when(subs.length > 0, el => el.on_click((_e, cx) => {
           cx.stop_propagation();

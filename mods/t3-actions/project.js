@@ -1,6 +1,6 @@
 // A space's mark, as T3 Code's sidebar draws a project (ProjectFavicon): the project's own icon (an image in
 // its repo chosen by hand, else a well-known favicon), else a monogram tinted with a color its name picks.
-import { image, svg } from "gpui-kit";
+import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { checking, exec, readTextFile, appHome, settings, shared, setShared, spaces, panes, run } from "herdr";
 import { Buffer } from "buffer";
@@ -403,6 +403,16 @@ function checkout(s, ps) {
     }, () => {}); // a machine away: the next look tries again
   }
   return all[key] ?? null;
+}
+
+// A space's color on its row: a stripe down the left edge and, selected, a border of it. The stripe is the left border of a
+// wider box, so it bends with the row's corners: GPUI caps a radius at half the width, and a 3px box can't be rounded.
+// The row must be relative(); its content moves STRIPE right, past the stripe.
+export const STRIPE = 5;
+export function tintRow(el, on, color, radius) {
+  if (!color) return el;
+  return el.border(1).border_color(color + (on ? "80" : "00"))
+    .child(div().absolute().left(2).top(2).bottom(2).w(10).rounded_l(radius - 3).border_l(3).border_color(color + "b3"));
 }
 
 // A space's color (shared KEY.tint, set from the space menu): its own, else (a worktree) its main checkout's.
