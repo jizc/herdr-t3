@@ -3,7 +3,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { checking, run, props, openOverlay, closeOverlay, theme, keys, terminals, agents, spaces, panes, focused, exec, setShared, layout, settings, notify, window } from "herdr";
+import { checking, run, props, openOverlay, closeOverlay, theme, keys, terminals, agents, spaces, panes, focused, exec, setShared, layout, settings, notify, window, readTextFile } from "herdr";
 import { iconSetting, clearCustomIcon } from "./project.js";
 import { iconInit, iconRender, ICON_DIALOG } from "./icon-dialog.js";
 import { colorInit, colorRender, COLOR_DIALOG } from "./color-dialog.js";
@@ -79,11 +79,37 @@ function openHere(target, what) {
   exec(cmd, args).catch((e) => notify({ title: `Couldn't open ${what}`, body: e?.message ?? String(e), level: "error" }));
 }
 
+// A local repository's origin URL from its config file, read in this process: a git process can take a second on a busy
+// machine, and the menu drew without the row meanwhile. A worktree's .git is a file naming its git dir, whose commondir
+// holds the config. Null when no repository is found within a few folders up.
+async function localOrigin(folder) {
+  const read = (path) => readTextFile(path).catch(() => null);
+  const up = (path) => path.replace(/[\\/]+$/, "").replace(/[\\/][^\\/]*$/, "");
+  const abs = (base, path) => /^([a-z]:)?[\\/]/i.test(path) ? path : `${base}/${path}`;
+  for (let dir = folder.replace(/\\/g, "/"), n = 0; dir && n < 8; dir = up(dir), n++) {
+    let config = await read(`${dir}/.git/config`);
+    if (!config) {
+      const link = (await read(`${dir}/.git`))?.match(/^gitdir:\s*(.+)$/m)?.[1]?.trim();
+      if (!link) continue;
+      const gitdir = abs(dir, link), common = (await read(`${gitdir}/commondir`))?.trim();
+      config = await read(`${common ? abs(gitdir, common) : gitdir}/config`);
+    }
+    if (!config) return null;
+    const origin = config.split(/^\s*\[/m).find((s) => /^remote\s+"origin"\s*\]/.test(s));
+    return origin?.match(/^\s*url\s*=\s*(.+)$/m)?.[1]?.trim() ?? null;
+  }
+  return null;
+}
+
 // The GitHub page for a folder: its origin remote as https, at the branch when there is one. Null off GitHub.
 async function githubUrl(folder, on, branch) {
-  const r = await exec("git", ["remote", "get-url", "origin"], { cwd: folder, on });
-  if (r.code !== 0) return null;
-  const m = r.stdout.trim().match(/github\.com[:/]([^/]+)\/([^/\s]+?)(?:\.git)?$/);
+  let url = !on ? await localOrigin(folder) : null;
+  if (on) {
+    const r = await exec("git", ["remote", "get-url", "origin"], { cwd: folder, on });
+    if (r.code !== 0) return null;
+    url = r.stdout.trim();
+  }
+  const m = url?.match(/github\.com[:/]([^/]+)\/([^/\s]+?)(?:\.git)?$/);
   if (!m) return null;
   const repo = `https://github.com/${m[1]}/${m[2]}`;
   return branch ? `${repo}/tree/${encodeURIComponent(branch)}` : repo;
