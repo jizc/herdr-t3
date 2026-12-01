@@ -25,5 +25,28 @@ export const copyFile = (from, to) => psRun(`Copy-Item -LiteralPath ${psQuote(fr
 /** find's, outside Git: every file under `root`, its path from there with forward slashes, .git skipped, `max` at most. */
 export const listFiles = (root, max) => psRun(`$r = (Resolve-Path -LiteralPath ${psQuote(root)}).Path.TrimEnd([char]92) + [char]92; Get-ChildItem -LiteralPath $r -Recurse -File -Force | ForEach-Object { $_.FullName.Substring($r.Length).Replace([char]92, '/') } | Where-Object { $_ -notmatch '(^|/)[.]git(/|$)' } | Select-Object -First ${max} | ForEach-Object { [Console]::Out.Write($_ + [char]10) }`);
 
+// Git starts in a tenth of PowerShell's time, more so on a busy machine: in a repository, a folder's entries come from it.
+const git = (cwd, args) => exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false", "ls-files", "-z", ...args, "--", "."], { cwd });
+
+/** LIST's and IGNORED's answers for `dir` together, from three Git reads at once: what's tracked, what's new, what's ignored
+ *  (a whole ignored folder as one entry). Outside a repository, or under an ignored folder, PowerShell's listing and no marks. */
+export async function listFolderFast(dir, underIgnored = false) {
+  const reads = underIgnored ? [] : await Promise.all([[ "-c"], ["-o", "--directory", "--exclude-standard"], ["-o", "-i", "--directory", "--exclude-standard"]]
+    .map((args) => git(dir, args).catch(() => null)));
+  if (underIgnored || reads.some((r) => r?.code !== 0)) return { list: await listFolder(dir), ignored: null };
+  const kinds = new Map(), ignored = [];
+  reads.forEach((r, i) => {
+    for (const p of r.stdout.split("\0")) {
+      if (!p) continue;
+      const at = p.indexOf("/"), name = at < 0 ? p : p.slice(0, at), folder = at >= 0;
+      kinds.set(name, kinds.get(name) || folder);
+      // Only an entry of this folder is marked, not one somewhere under a folder here.
+      if (i === 2 && (at < 0 || at === p.length - 1)) ignored.push(folder ? `${name}/` : name);
+    }
+  });
+  const list = [...kinds].map(([name, folder]) => `${folder ? "d" : "f"}\0${name}\0`).join("");
+  return { list: { code: 0, stdout: list, stderr: "" }, ignored: { code: 0, stdout: ignored.map((p) => `${p}\0`).join(""), stderr: "" } };
+}
+
 /** `[ -d dir ]`'s: 0 when the folder is there, 1 when not. */
 export const folderThere = (dir) => psRun(`if (Test-Path -LiteralPath ${psQuote(dir)} -PathType Container) { exit 0 } else { exit 1 }`);

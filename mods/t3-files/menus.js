@@ -13,7 +13,7 @@ import { targetsMenu, awaitTargets, openTarget, targetIcon } from "./open-in.js"
 import { pierreFileIcon } from "./pierre-icons.js";
 import { KEY, closedKey } from "./store.js";
 import { LIST, join, parseListing } from "./file-listing.js";
-import { localWindows, listFolder } from "./windows.js";
+import { localWindows, listFolderFast } from "./windows.js";
 
 const menuMod = () => props()?.menuMod ?? "t3-files";
 const menuIcons = () => `mods/${menuMod()}`; // each mod draws only its own icons/
@@ -102,7 +102,7 @@ function readFolder(view, cx) {
   cx.spawn(async (cx) => {
     if (!sourceOkay(p.source, view.check)) { closeOverlay(p.overlay); return; }
     const at = join(p.source.root, dir);
-    const r = await (localWindows(at, p.source.on) ? listFolder(at) : exec("sh", ["-c", LIST, "files", at], { on: p.source.on })).catch(() => null);
+    const r = await (localWindows(at, p.source.on) ? listFolderFast(at).then((w) => w.list) : exec("sh", ["-c", LIST, "files", at], { on: p.source.on })).catch(() => null);
     if (view.dir !== dir || !sourceOkay(p.source, view.check)) return;
     view.entries = r?.code === 0 ? parseListing(r.stdout) : "failed";
     cx.notify();

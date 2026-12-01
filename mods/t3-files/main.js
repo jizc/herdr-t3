@@ -19,7 +19,7 @@ import { opener, popupOpen, hang } from "./trigger.js";
 import { tip, hoverKept, glow } from "./tip.js";
 import { MENU_ROW } from "./menu-row.js";
 import { LIST, join, parseListing } from "./file-listing.js";
-import { localWindows, listFolder, ignoredIn, copyFile, listFiles } from "./windows.js";
+import { localWindows, listFolderFast, copyFile, listFiles } from "./windows.js";
 import { IGNORED, PROBE, REMOTE_SEARCH, REMOTE_MAX, parentOf, nameOf, ancestors, filesRoot, parseIgnored, markIgnored, folderEntries, terms, narrows,
   filterPaths, rankPaths, kindOf, languageOf, readProblem, failedRead, ticket } from "./model.js";
 import { alpha } from "./color.js";
@@ -287,11 +287,13 @@ export default class Files extends View {
     const drawn = () => JSON.stringify([st.entries.get(rel), st.errors.get(rel), st.entries.get(rel)?.map(e => st.ignored.has(join(rel, e.name)))]);
     const before = drawn();
     const inIgnored = [rel, ...ancestors(rel)].some((p) => p && st.ignored.has(p));
+    // On this Windows computer one read answers both (windows.js).
+    const win = localWindows(dir, st.on) ? limited(fresh, () => listFolderFast(dir, inIgnored)) : null;
     const [r, ig] = await Promise.all([
-      limited(fresh, () => localWindows(dir, st.on) ? listFolder(dir) : exec("sh", ["-c", LIST, "files", dir], { on: st.on })).catch((e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) })),
+      (win ? win.then((w) => w.list) : limited(fresh, () => exec("sh", ["-c", LIST, "files", dir], { on: st.on }))).catch((e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) })),
       // Asked in the folder itself, so Git answers for the repository it's in, a clone inside the space's folder too, as T3's;
       // in none, it says nothing is ignored.
-      !inIgnored ? limited(fresh, () => localWindows(dir, st.on) ? ignoredIn(dir) : exec("sh", ["-c", IGNORED, "files", dir, ""], { cwd: dir, on: st.on })).catch(() => null) : null,
+      !inIgnored ? (win ? win.then((w) => w.ignored) : limited(fresh, () => exec("sh", ["-c", IGNORED, "files", dir, ""], { cwd: dir, on: st.on }))).catch(() => null) : null,
     ]);
     if (!fresh()) return false;
     if (r.code !== 0) {
