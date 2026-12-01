@@ -22,7 +22,11 @@ copy_mod() {
   rm -rf "$to"
   cp -R "$from" "$to"
   find "$to" -name 'check*.cjs' -delete
-  for f in $keep; do rm -f "$to/$f"; [ ! -e "$held/$f" ] || cp -p "$held/$f" "$to/"; done
+  # A running Herdr may write its generated files into the new folder first: then they stay.
+  for f in $keep; do
+    [ ! -e "$from/$f" ] || rm -f "$to/$f"
+    [ ! -e "$held/$f" ] || [ -e "$to/$f" ] || cp -p "$held/$f" "$to/"
+  done
   rm -rf "$held"
 }
 
