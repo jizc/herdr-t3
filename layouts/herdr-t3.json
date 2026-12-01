@@ -104,6 +104,7 @@
                   { "id": "tabs", "type": "block", "size": { "weight": 1 }, "window_drag": true, "content": { "mod": "t3-tabs" } },
                   { "id": "tabs-end", "type": "block", "size": { "px": 32 }, "window_drag": true, "content": { "mod": "t3-tabs", "props": { "part": "end", "block": "tabs-end" } } },
                   { "id": "actions", "type": "block", "size": { "px": 28 }, "window_drag": true, "content": { "mod": "t3-actions", "props": { "block": "actions", "details": true } } },
+                  { "id": "pc-doctor-button", "type": "block", "size": { "px": 34 }, "window_drag": true, "content": { "mod": "pc-doctor", "props": { "part": "button" } } },
                   { "id": "window-end", "type": "block", "size": { "px": 0 }, "window_drag": true, "content": { "mod": "t3-tabs", "props": { "part": "window", "block": "window-end" } } },
                   { "id": "tabs-end-inset", "type": "row", "size": { "px": 12 }, "window_drag": true, "children": [] }
                 ]
@@ -155,7 +156,8 @@
                         }
                       }
                     ]
-                  }
+                  },
+                  { "id": "pc-doctor", "type": "block", "hidden": true, "size": { "px": 420 }, "min": 320, "max": 760, "content": { "mod": "pc-doctor" } }
                 ],
                 "padding": [0, 8],
                 "gap": 8
