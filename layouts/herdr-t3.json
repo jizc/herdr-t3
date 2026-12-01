@@ -59,7 +59,7 @@
             }
           ]
         },
-        { "id": "claude-usage", "type": "block", "size": { "px": 174 }, "content": { "mod": "claude-usage" } },
+        { "id": "claude-usage", "type": "block", "size": { "px": 210 }, "content": { "mod": "claude-usage" } },
         {
           "id": "sidebar-footer",
           "type": "block",
