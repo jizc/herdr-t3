@@ -36,9 +36,12 @@ async function usage() {
     const order = { session: 0, weekly_all: 1, weekly_scoped: 2 };
     const label = (l) => l.kind === "session" ? "5-hour" : l.kind === "weekly_all" ? "Weekly"
       : `${l.scope?.model?.display_name ?? l.scope?.surface ?? "Scoped"} weekly`;
+    // `weekly_scoped_shares`: how many points of the weekly limit each model's use took, by its index in `limits`.
+    const parts = (u.weekly_scoped_shares ?? []).map((s) => ({ name: u.limits[s.limit_index]?.scope?.model?.display_name, used: Number(s.used_percent_of_weekly) }))
+      .filter((p) => p.name && Number.isFinite(p.used) && p.used > 0);
     return u.limits.filter((l) => l.kind in order && Number.isFinite(Number(l.percent)))
       .sort((a, b) => order[a.kind] - order[b.kind])
-      .map((l) => ({ label: label(l), used: clamp(l.percent), resetsAt: ms(l.resets_at) }));
+      .map((l) => ({ label: label(l), used: clamp(l.percent), resetsAt: ms(l.resets_at), parts: l.kind === "weekly_all" ? parts : [] }));
   }
   return [["5-hour", u.five_hour], ["Weekly", u.seven_day]]
     .filter(([, w]) => w && Number.isFinite(Number(w.utilization)))
@@ -101,15 +104,26 @@ export default class ClaudeUsage extends View {
       cx.spawn(async () => { run("layout.resize", { id: "claude-usage", px: height }); });
     }
     // Name and percentage (what you glance at), the bar, then when it frees up. Amber from 70%, red from 90%.
+    // The weekly bar leads with each model's share of it, in the accent color, named on the line under it.
     const bar = (w, key) => {
       const color = w.used >= 90 ? t.blocked : w.used >= 70 ? t.working : t.muted;
+      const parts = (w.parts ?? []).map((p) => ({ ...p, used: Math.min(p.used, w.used) }));
+      const rest = Math.max(0, w.used - parts.reduce((n, p) => n + p.used, 0));
+      const segments = [...parts.map((p) => ({ used: p.used, color: t.accent })), { used: rest, color }].filter((s) => s.used > 0);
+      const fill = segments.length ? segments : [{ used: 2, color }];
       return v_flex().id(key).h(ROW).justify_center().gap(4)
         .child(h_flex().justify_between().text_size(11.5)
           .child(div().text_color(t.muted).child(w.label))
           .child(div().font_medium().text_color(w.used >= 70 ? color : t.foreground).child(`${Math.round(w.used)}%`)))
-        .child(div().h(5).w_full().rounded(3).bg(t.raised)
-          .child(div().h(5).rounded(3).bg(color).w(`${Math.max(2, w.used)}%`)))
-        .when(Boolean(w.resetsAt), (el) => el.child(div().text_size(10.5).text_color(t.dim).truncate().child(resets(w.resetsAt))));
+        .child(h_flex().h(5).w_full().rounded(3).bg(t.raised)
+          .children(fill.map((s, i) => div().h(5).bg(s.color).w(`${s.used}%`)
+            .when(i === 0, (el) => el.rounded_l(3)).when(i === fill.length - 1, (el) => el.rounded_r(3)))))
+        .child(h_flex().gap(5).items_center().text_size(10.5).text_color(t.dim).min_w(0)
+          .children(parts.map((p) => h_flex().gap(4).items_center().flex_none()
+            .child(div().size(6).rounded(3).bg(t.accent))
+            .child(div().text_color(t.muted).child(`${p.name} ${Math.round(p.used)}%`))
+            .child(div().child("·"))))
+          .when(Boolean(w.resetsAt), (el) => el.child(div().min_w(0).truncate().child(resets(w.resetsAt)))));
     };
     return v_flex().id("claude-usage").size_full().px(14).py(10).bg(t.chrome).border_t(1).border_color(t.border)
       .role("button").accessibility_label("Refresh Claude usage")
