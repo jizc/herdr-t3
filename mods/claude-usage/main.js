@@ -99,7 +99,9 @@ export default class ClaudeUsage extends View {
   render(cx) {
     const t = theme();
     // The block fits its rows: a limit that appears or goes resizes it.
-    const height = PAD + HEAD + Math.max(this.windows.length, 0) * ROW;
+    // No title: only a line for an error or the first load, and only while there is one.
+    const note = this.error ?? (this.windows.length ? null : "Loading Claude usage…");
+    const height = PAD + (note ? HEAD : 0) + this.windows.length * ROW;
     if (!checking() && height !== this.height) {
       this.height = height;
       cx.spawn(async () => { run("layout.resize", { id: "claude-usage", px: height }); });
@@ -129,10 +131,8 @@ export default class ClaudeUsage extends View {
     return v_flex().id("claude-usage").size_full().px(14).py(10).bg(t.chrome).border_t(1).border_color(t.border)
       .role("button").accessibility_label("Refresh Claude usage")
       .on_click((_e, cx) => this.load(cx, true))
-      .child(h_flex().h(HEAD).items_center().gap(6).text_size(11.5)
-        .child(div().font_medium().text_color(t.foreground).child("Claude"))
-        .when(Boolean(this.error), (el) => el.child(div().flex_1().min_w(0).truncate().text_size(10.5).text_color(t.blocked).child(this.error)))
-        .when(!this.error && !this.windows.length, (el) => el.child(div().text_size(10.5).text_color(t.dim).child("Loading…"))))
+      .when(Boolean(note), (el) => el.child(h_flex().h(HEAD).items_center().min_w(0).text_size(10.5)
+        .child(div().min_w(0).truncate().text_color(this.error ? t.blocked : t.dim).child(note))))
       .children(this.windows.map((w, n) => bar(w, `claude-${n}`)));
   }
 }
