@@ -6,6 +6,7 @@ import { checking, exec, readTextFile, appHome, settings, shared, setShared, spa
 import { createHash } from "crypto";
 import * as fs from "fs/promises";
 import { KEY } from "./store.js";
+import { windowsHere, psQuote, powershell } from "./windows.js";
 import { alpha } from "./color.js";
 import { prepareSpace } from "./space-arrival.js";
 
@@ -98,11 +99,8 @@ const extOf = (path) => {
   const dot = path.lastIndexOf(".");
   return dot > path.lastIndexOf("/") ? path.slice(dot).toLowerCase() : "";
 };
-// This computer is Windows: its paths start with a drive. Herdr's exec finds no sh there, so PowerShell works its files.
-const windows = () => /^[a-z]:/i.test(appHome());
-const quote = (text) => `'${text.replace(/'/g, "''")}'`;
-const local = (on) => !on && windows();
-const powershell = (command) => exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", command]);
+// Herdr's exec finds no sh on Windows, so PowerShell works this computer's files there (windows.js).
+const local = (on) => !on && windowsHere();
 
 // A folder's repository: its top and whether it's a linked worktree, null outside one. Here it's read from the .git files
 // in this process (a git process can take a second on a busy machine, and menus drew without its rows meanwhile); another
@@ -139,14 +137,14 @@ async function rootOf(on, dir) {
 async function first(on, root, paths) {
   if (!paths.length) return null;
   const r = local(on)
-    ? await powershell(`foreach ($f in @(${paths.map(quote).join(",")})) { if (Test-Path -LiteralPath (Join-Path ${quote(root)} $f) -PathType Leaf) { $f; break } }`)
+    ? await powershell(`foreach ($f in @(${paths.map(psQuote).join(",")})) { if (Test-Path -LiteralPath (Join-Path ${psQuote(root)} $f) -PathType Leaf) { $f; break } }`)
     : await exec("sh", ["-c", 'for f; do [ -f "$f" ] && { printf %s "$f"; exit; }; done', "sh", ...paths], { cwd: root, on });
   return r.stdout.trim() || null;
 }
 
 async function readBase64(on, root, path) {
   const r = local(on)
-    ? await powershell(`[Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path ${quote(root)} ${quote(path)})))`)
+    ? await powershell(`[Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path ${psQuote(root)} ${psQuote(path)})))`)
     : await exec("sh", ["-c", 'base64 < "$1"', "sh", path], { cwd: root, on });
   return r.code === 0 ? r.stdout : null;
 }
@@ -164,8 +162,8 @@ async function keep(base64, ext) {
   await fs.mkdir(`${appHome()}/cache/t3-icons`, { recursive: true });
   const text = `${file}.b64`;
   await fs.writeFile(text, base64);
-  const r = windows()
-    ? await powershell(`[IO.File]::WriteAllBytes(${quote(file)}, [Convert]::FromBase64String([IO.File]::ReadAllText(${quote(text)})))`)
+  const r = windowsHere()
+    ? await powershell(`[IO.File]::WriteAllBytes(${psQuote(file)}, [Convert]::FromBase64String([IO.File]::ReadAllText(${psQuote(text)})))`)
     : await exec("sh", ["-c", 'base64 -d < "$1" > "$2"', "sh", text, file]);
   await fs.unlink(text).catch(() => {});
   if (r.code !== 0) {
@@ -373,8 +371,8 @@ export async function thumbnails(s, paths, ps) {
     }
   };
   if (local(on)) {
-    take((await powershell(`$root = ${quote(root)}; $dir = ${quote(dir)};` +
-      ` foreach ($f in @(${paths.map(quote).join(",")})) { $p = Join-Path $root $f; $i = Get-Item -LiteralPath $p -ErrorAction SilentlyContinue;` +
+    take((await powershell(`$root = ${psQuote(root)}; $dir = ${psQuote(dir)};` +
+      ` foreach ($f in @(${paths.map(psQuote).join(",")})) { $p = Join-Path $root $f; $i = Get-Item -LiteralPath $p -ErrorAction SilentlyContinue;` +
       ` if (-not $i -or $i.Length -gt ${THUMB_MAX}) { continue }; $h = (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.Substring(0, 16).ToLower();` +
       ` $n = "t$h" + $i.Extension.ToLower(); $d = Join-Path $dir $n; if (-not (Test-Path -LiteralPath $d)) { Copy-Item -LiteralPath $p -Destination $d }; "$f\`t$n" }`)).stdout);
   } else if (!on) {
@@ -397,12 +395,12 @@ export const canBrowse = (s) => !s.machine;
 export async function browseIcon(s, ps) {
   const root = await rootOf(null, placeOf(s, ps));
   const types = ICON_TYPES.map((x) => `*${x}`).join(";");
-  if (windows()) {
+  if (windowsHere()) {
     // An owner kept on top, so the picker opens in front of Herdr rather than behind it.
-    const r = await exec("powershell", ["-NoProfile", "-NonInteractive", "-STA", "-Command",
+    const r = await powershell(
       "Add-Type -AssemblyName System.Windows.Forms; $o = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true; ShowInTaskbar = $false };" +
-      ` $d = New-Object System.Windows.Forms.OpenFileDialog -Property @{ Title = 'Choose an icon'; InitialDirectory = ${quote(root.replace(/\//g, "\\"))}; Filter = ${quote(`Images|${types}`)} };` +
-      " if ($d.ShowDialog($o) -eq 'OK') { $d.FileName }"]);
+      ` $d = New-Object System.Windows.Forms.OpenFileDialog -Property @{ Title = 'Choose an icon'; InitialDirectory = ${psQuote(root.replace(/\//g, "\\"))}; Filter = ${psQuote(`Images|${types}`)} };` +
+      " if ($d.ShowDialog($o) -eq 'OK') { $d.FileName }", { sta: true });
     return r.stdout.trim() || null;
   }
   const mac = await exec("sh", ["-c", "command -v osascript"]).catch(() => null);

@@ -9,6 +9,7 @@ import { menuKeys, openLit } from "./list.js";
 import { menuRow } from "./menu-row.js";
 import { sidebarParts } from "./sidebar.js";
 import { keyOf } from "./tip.js";
+import { windowsHere, listFolders } from "./windows.js";
 
 const SECTIONS = [
   { id: "home", title: "Home", icon: "mods/t3-chrome/icons/house.svg" },
@@ -41,9 +42,8 @@ export function initSettings(view, cx) {
 // The mods that can be Home: `"home": true` in their mod.json.
 // The layout's own page reads Default, as its title is Home's own name; Terminal comes next.
 async function findHomeMods(view, cx) {
-  // Windows has no ls: PowerShell lists the folder there.
-  const dir = `${appHome()}/mods`, windows = /^[a-z]:/i.test(dir);
-  const listed = windows ? exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", `Get-ChildItem -LiteralPath '${dir.replace(/'/g, "''")}' -Directory -Name`]) : exec("ls", [dir]);
+  // Windows has no ls (windows.js).
+  const dir = `${appHome()}/mods`, listed = windowsHere() ? listFolders(dir) : exec("ls", [dir]);
   const names = (await listed.catch(() => null))?.stdout.split(/\r?\n/).filter(Boolean) ?? [];
   const found = (await Promise.all(names.map(async (name) => {
     try { return { name, ...JSON.parse(await readTextFile(`${dir}/${name}/mod.json`) ?? "{}") }; } catch { return null; }

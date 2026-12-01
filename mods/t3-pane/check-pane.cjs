@@ -241,7 +241,7 @@ terms.push({ address: "child", parent: "t2", state: "live", status: "working", s
   find(list(), "kid-grandchild").handlers.on_click({}, cx);
   assert.deepEqual(take(), [["close", "o1"], ["terminal.peek", { terminal: "grandchild" }]]);
   find(list(), "kid-grandchild").handlers["on_mouse_down:right"]({}, cx);
-  assert.deepEqual(take(), [["close", "o1"], ["overlay", { mod: "t3-menu", kind: "popup", width: 220, height: 260,
+  assert.deepEqual(take(), [["close", "o1"], ["overlay", { mod: "t3-menu", kind: "popup", width: 220, height: 480,
     props: { tab: "agent", target: { address: "grandchild" } } }]], "right-click replaces the list with the shared agent menu, without peeking");
   const keys = find(list(), "pane-kids").handlers.on_key_down;
   keys({ key: "enter" }, cx);
