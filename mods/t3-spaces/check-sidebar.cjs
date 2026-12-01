@@ -510,7 +510,7 @@ for (const width of [208, 256]) {
   assert.deepEqual(plain(f.overlays.pop().props), { tab: "space", target: { id: "s0" } }, "right-click is the space's menu");
   // An agent's row and a sub-agent's: the agent's menu, as its Inbox card's; it names the agent, the menu reads the rest.
   fire(find(ag.render(cx), "ag-t0"), "on_mouse_down:right", {}, cx);
-  assert.deepEqual(plain(f.overlays.pop()), { mod: "t3-menu", kind: "popup", width: 220, height: 260, props: { tab: "agent", target: { address: "t0" } } });
+  assert.deepEqual(plain(f.overlays.pop()), { mod: "t3-menu", kind: "popup", width: 220, height: 480, props: { tab: "agent", target: { address: "t0" } } });
   if (find(ag.render(cx), "sub-child")) {
     fire(find(ag.render(cx), "sub-child"), "on_mouse_down:right", {}, cx);
     assert.deepEqual(plain(f.overlays.pop().props), { tab: "agent", target: { address: "child" } });
@@ -598,7 +598,7 @@ for (const width of [208, 256]) {
   // A right-click is the agent's menu, as its Agents row's; the Inbox on its own has no menu to open.
   assert.equal(find(root, "card-t0").handlers["on_mouse_down:right"], undefined);
   fire(find(f.load("t3-inbox", { menu: "t3-menu" }).render(cx), "card-t0"), "on_mouse_down:right", {}, cx);
-  assert.deepEqual(plain(f.overlays.pop()), { mod: "t3-menu", kind: "popup", width: 220, height: 260, props: { tab: "agent", target: { address: "t0" } } });
+  assert.deepEqual(plain(f.overlays.pop()), { mod: "t3-menu", kind: "popup", width: 220, height: 480, props: { tab: "agent", target: { address: "t0" } } });
 }
 {
   // Agents' times come from when the tab changed, not when the list next draws, and go on by themselves.

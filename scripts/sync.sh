@@ -48,7 +48,7 @@ share pierre-icons-data mods/t3-files mods/t3-chrome extras/mods/review
 share file-tree mods/t3-files extras/mods/review
 share file-listing mods/t3-files extras/mods/review
 share menus mods/t3-files extras/mods/review
-share windows mods/t3-files mods/t3-tabs extras/mods/review
+share windows extras/mods/review mods/t3-actions mods/t3-agents mods/t3-chrome mods/t3-files mods/t3-inbox mods/t3-menu mods/t3-new-menu mods/t3-picker mods/t3-spaces mods/t3-tabs
 share nav-column mods/t3-files extras/mods/review
 share menu-row mods/t3-pane mods/t3-files mods/t3-actions mods/t3-chrome mods/t3-menu mods/t3-inbox extras/mods/review extras/mods/asciicn-wallpaper extras/mods/pulls-review
 share open-in mods/t3-files mods/t3-actions extras/mods/review

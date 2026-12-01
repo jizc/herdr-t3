@@ -6,6 +6,7 @@ import { checking, exec, theme, window } from "herdr";
 import { focusRoot } from "./focus.js";
 import { menuKeys, scrollList } from "./list.js";
 import { menuRow, MENU_ROW } from "./menu-row.js";
+import { psQuote, powershell } from "./windows.js";
 
 // T3 contracts/editor.ts; LaunchServices also finds bundles absent from this GUI process's PATH.
 const EDITORS = ["Cursor", "Trae", "Kiro", "Visual Studio Code", "Visual Studio Code - Insiders", "VSCodium", "Zed", "Antigravity",
@@ -19,8 +20,6 @@ const WINDOWS_CLI = { Cursor: "cursor", Trae: "trae", Kiro: "kiro", "Visual Stud
 // A check's fake herdr may have no window(): then this is neither.
 const platform = () => { try { return window()?.platform; } catch { return null; } };
 const onWindows = () => platform() === "windows";
-const quote = (text) => `'${text.replace(/'/g, "''")}'`;
-const powershell = (command) => exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", command]);
 
 /** Where Open in works: here, on macOS and Windows. */
 export const openInHere = () => ["macos", "windows"].includes(platform());
@@ -67,7 +66,7 @@ export async function openTarget(name, path, isCurrent = () => true) {
 async function openOnWindows(name, path) {
   const cli = WINDOWS_CLI[name];
   if (cli) {
-    const r = await powershell(`& ${quote(cli)} ${quote(path)}`).catch(() => null);
+    const r = await powershell(`& ${psQuote(cli)} ${psQuote(path)}`).catch(() => null);
     if (r?.code === 0) return name;
     globalThis.t3OpenInTargets = null;
   }

@@ -25,7 +25,7 @@ async function check(checking) {
     workFolder: () => "/repo", spaces: () => [{ id: "s", active: true }],
     stopsInit(v) { v.fs = {}; }, navOpen: () => true, nextCommand: () => new Promise(() => {}),
     InputState: { new: () => ({ on() {}, focus() {} }) },
-    KEY: {}, MENU_ROW: 28, propsLit: () => -1, knownTargets: () => null, installedTargets: async () => ["Finder"],
+    KEY: {}, MENU_ROW: 28, propsLit: () => -1, knownTargets: () => null, installedTargets: async () => ["Finder"], fileManager: () => "Finder", openInHere: () => true,
     prefetchRange: () => effects.push(["prefetch"]),
     LIST: "list", join: (root, rel) => `${root}/${rel}`, parseListing: () => [],
     focused: () => ({}), panes: () => [], readReview: async () => { effects.push(["review counts"]); return null; },
