@@ -44,7 +44,7 @@ reject_preflight() {
 mkdir -p "$app/mods/t3-tabs" "$app/mods/mine" "$app/mods/pulls-review" "$app/layouts" "$app/themes"
 touch "$app/mods/t3-tabs/stale.js" "$app/mods/t3-tabs/check-old.cjs" "$app/mods/t3-tabs/jsconfig.json" "$app/mods/mine/main.js" "$app/themes/t3-code-dark.json"
 echo '{"open":"herdr"}' > "$app/mods/pulls-review/config.json"
-echo '{"global":{"a":"b"},"layout:herdr-t3":{"cmd-p":"old","cmd-x":"mine"}}' > "$app/keys.json"
+echo '{"global":{"a":"b"},"layout:herdr-t3":{"ctrl-shift-k":"old","cmd-x":"mine"}}' > "$app/keys.json"
 chmod 640 "$app/keys.json"
 review='{"id":"my-review","type":"block","size":{"px":0},"window_drag":true,"content":{"mod":"pulls-review","props":{"block":"my-review","toggle":false}}}'
 jq --argjson review "$review" '.theme = "win98" | (.. | objects | .focus? | objects | .color) = "accent"
@@ -58,8 +58,8 @@ reject_preflight "$app" workspace-status 'missing workspace-status'
 empty_mod="$tmp/empty-mod"
 mkdir -p "$empty_mod/mods/workspace-status"
 reject_preflight "$empty_mod" workspace-status 'empty workspace-status'
-mkdir "$app/mods/workspace-status"
-touch "$app/mods/workspace-status/main.js"
+mkdir "$app/mods/workspace-status" "$app/mods/pc-doctor"
+touch "$app/mods/workspace-status/main.js" "$app/mods/pc-doctor/main.js"
 
 for bad in broken empty multi wrong-root bad-section; do
   bad_home="$tmp/keys-$bad"
@@ -112,12 +112,12 @@ is '[.. | objects | .focus? | objects | .color][0]' "$layout" accent
 review_blocks='[.. | objects | select(.content?.mod? == "pulls-review")]'
 # The ordinary Review bar keeps its count-rendering mode and block props.
 is "$review_blocks" "$layout" "$(printf '%s\n' "$review" | jq -cS '[.]')"
-is '[.. | objects | select(.id? == "tabs-row") | .children[].id] | join(",")' "$layout" tabs,my-review,tabs-end,actions,window-end,tabs-end-inset
+is '[.. | objects | select(.id? == "tabs-row") | .children[].id] | join(",")' "$layout" tabs,my-review,tabs-end,actions,pc-doctor-button,window-end,tabs-end-inset
 is .global.a "$app/keys.json" b
-is '.["layout:herdr-t3"]["cmd-p"]' "$app/keys.json" mod.open:t3-picker
+is '.["layout:herdr-t3"]["ctrl-shift-k"]' "$app/keys.json" mod.open:t3-picker
 is '.["layout:herdr-t3"]["cmd-x"]' "$app/keys.json" mine
-is '.["mod:t3-picker"]["cmd-w"]' "$app/keys.json" overlay.close
-case "$out" in *"replaced: cmd-p = old"*) ;; *) echo "FAIL check-update: no word of the replaced key"; exit 1 ;; esac
+is '.["mod:t3-picker"]["ctrl-shift-w"]' "$app/keys.json" overlay.close
+case "$out" in *"replaced: ctrl-shift-k = old"*) ;; *) echo "FAIL check-update: no word of the replaced key"; exit 1 ;; esac
 case "$out" in *"kept, not in the repo: cmd-x = mine"*) ;; *) echo "FAIL check-update: no word of the kept key"; exit 1 ;; esac
 
 # The Review extra's review is the space panel's page, after Files; no id twice.
@@ -177,8 +177,8 @@ reject_preflight "$app" absent-popover 'missing nested popover'
 # Pause the first update at its first copy while testing a competing one and an independent home.
 held="$tmp/overlap-home"
 other="$tmp/other-home"
-mkdir -p "$held/mods/workspace-status" "$other/mods/workspace-status" "$tmp/bin"
-touch "$held/mods/workspace-status/main.js" "$other/mods/workspace-status/main.js"
+mkdir -p "$held/mods/workspace-status" "$other/mods/workspace-status" "$held/mods/pc-doctor" "$other/mods/pc-doctor" "$tmp/bin"
+touch "$held/mods/workspace-status/main.js" "$other/mods/workspace-status/main.js" "$held/mods/pc-doctor/main.js" "$other/mods/pc-doctor/main.js"
 mkdir "$held/layouts"
 cp "$src/layouts/herdr-t3.json" "$held/layouts/"
 echo '{}' > "$held/keys.json"
@@ -262,7 +262,7 @@ if [ -e "$tmp/competed" ]; then
 fi
 HERDR_APP_HOME="$other" "$src/scripts/update.sh" >/dev/null
 ok test -f "$other/layouts/herdr-t3.json"
-is '.["layout:herdr-t3"]["cmd-p"]' "$other/keys.json" mod.open:t3-picker
+is '.["layout:herdr-t3"]["ctrl-shift-k"]' "$other/keys.json" mod.open:t3-picker
 
 # A save stops it, even with t3-chrome's own write (below) riding along.
 jq '.theme = "win98" | (.. | objects | .focus? | objects | .color) = "accent" | .traffic_lights[1] = 14' "$held/layouts/herdr-t3.json" > "$tmp/saved-layout.json"
@@ -288,7 +288,7 @@ HERDR_APP_HOME="$held" "$src/scripts/update.sh" >/dev/null
 is .theme "$held/layouts/herdr-t3.json" win98
 is '[.. | objects | .focus? | objects | .color][0]' "$held/layouts/herdr-t3.json" accent
 is .global.new "$held/keys.json" 'late binding'
-is '.["layout:herdr-t3"]["cmd-p"]' "$held/keys.json" mod.open:t3-picker
+is '.["layout:herdr-t3"]["ctrl-shift-k"]' "$held/keys.json" mod.open:t3-picker
 
 # t3-chrome fits the window buttons and the sidebar's minimum to the brand row itself, as soon as its new copy loads:
 # its write, reformatted here, isn't the person's save. The update goes on and the repo's values go in, which it fits again.

@@ -134,7 +134,7 @@ function fixture(from, { hidden = false, buttons = false, home = "t3-home" } = {
     f.keys.fitRow({ buttons: false }, false);
     assert.equal(f.layouts() - before, 1, "fitRow reads the layout once");
   }
-  assert.equal(JSON.parse(read("../../keys.json"))["layout:herdr-t3"]["cmd-b"], "t3-tabs.toggle-sidebar", "cmd-b is the same action as the buttons");
+  assert.equal(JSON.parse(read("../../keys.json"))["layout:herdr-t3"]["ctrl-shift-b"], "t3-tabs.toggle-sidebar", "ctrl-shift-b is the same action as the buttons");
   // The layout's two branches: framed work for away and a Terminal or split Home, and Home whole: a 40 row to drag the window
   // by, drawn by t3-tabs, over a surface with no frame (docs/adr/0021).
   {
