@@ -1,0 +1,123 @@
+// Claude Code's plan usage at the foot of the sidebar: a bar per limit (5-hour, weekly, and a model's own weekly such as
+// Fable's) with its reset time.
+// Numbers come from the usage endpoint Claude Code's own /usage reads, with Claude Code's login from
+// ~/.claude/.credentials.json: only read, never refreshed (that could sign Claude Code out) and never stored.
+// After the Command Center layout's cc-usage (github.com/digitaltracer/herdr-plugins), which reads the macOS Keychain.
+
+import { View, div } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { checking, home, readTextFile, run, theme } from "herdr";
+
+const EVERY = 3 * 60_000, MAX_WAIT = 15 * 60_000;
+const ROW = 44, HEAD = 22, PAD = 20;
+const clamp = (n) => Math.max(0, Math.min(100, Number(n)));
+const ms = (v) => (typeof v === "number" ? (v < 1e12 ? v * 1000 : v) : v ? Date.parse(v) : null);
+// The endpoint is rate-limited: after a failure, 3, 6, 12, then 15 minutes.
+const backoff = (failures) => Math.min(EVERY * 2 ** Math.max(failures - 1, 0), MAX_WAIT);
+
+async function token() {
+  const text = await readTextFile(`${home()}/.claude/.credentials.json`).catch(() => null);
+  if (!text) throw new Error("Claude Code isn't signed in");
+  const oauth = JSON.parse(text).claudeAiOauth ?? {};
+  if (!oauth.accessToken || (oauth.expiresAt ?? 0) <= Date.now()) throw new Error("Login expired: open Claude Code to renew it");
+  return oauth.accessToken;
+}
+
+async function usage() {
+  const res = await fetch("https://api.anthropic.com/api/oauth/usage", {
+    headers: { Authorization: `Bearer ${await token()}`, "anthropic-beta": "oauth-2025-04-20", "User-Agent": "herdr-claude-usage" },
+  });
+  if (!res.ok) {
+    throw new Error(res.status === 401 ? "Login expired: open Claude Code to renew it" : `Usage unavailable (${res.status})`);
+  }
+  const u = /** @type {any} */ (await res.json());
+  // `limits` lists every window, a model's own weekly one included (kind weekly_scoped, its model's name in scope).
+  if (Array.isArray(u.limits)) {
+    const order = { session: 0, weekly_all: 1, weekly_scoped: 2 };
+    const label = (l) => l.kind === "session" ? "5-hour" : l.kind === "weekly_all" ? "Weekly"
+      : `${l.scope?.model?.display_name ?? l.scope?.surface ?? "Scoped"} weekly`;
+    return u.limits.filter((l) => l.kind in order && Number.isFinite(Number(l.percent)))
+      .sort((a, b) => order[a.kind] - order[b.kind])
+      .map((l) => ({ label: label(l), used: clamp(l.percent), resetsAt: ms(l.resets_at) }));
+  }
+  return [["5-hour", u.five_hour], ["Weekly", u.seven_day]]
+    .filter(([, w]) => w && Number.isFinite(Number(w.utilization)))
+    .map(([label, w]) => ({ label, used: clamp(w.utilization), resetsAt: ms(w.resets_at) }));
+}
+
+// "resets in 25m", "resets at 14:20" (today), "resets on Mon 02:29" (another day).
+function resets(at) {
+  if (!at) return "";
+  const m = Math.round((at - Date.now()) / 60_000);
+  if (m <= 0) return "resetting now";
+  if (m < 60) return `resets in ${m}m`;
+  const d = new Date(at), time = d.toTimeString().slice(0, 5);
+  if (d.toDateString() === new Date().toDateString()) return `resets at ${time}`;
+  return `resets on ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()]} ${time}`;
+}
+
+export default class ClaudeUsage extends View {
+  init(_props, cx) {
+    this.windows = [];
+    this.error = null;
+    this.failures = 0;
+    this.next = 0;
+    this.last = 0;
+    this.busy = false;
+    if (checking()) return;
+    this.load(cx);
+    // Each minute: the reset times move on, and a due fetch goes out.
+    cx.timer.every(60_000, (cx) => { if (Date.now() >= this.next) this.load(cx); else cx.notify(); });
+  }
+
+  // A click asks again, at most twice a minute.
+  load(cx, forced = false) {
+    const now = Date.now();
+    if (this.busy || (forced && now - this.last < 30_000)) return;
+    this.busy = true;
+    cx.spawn(async (cx) => {
+      try {
+        this.windows = await usage();
+        this.error = null;
+        this.failures = 0;
+        this.next = Date.now() + EVERY;
+      } catch (e) {
+        this.failures++;
+        this.error = e?.message ?? String(e);
+        this.next = Date.now() + backoff(this.failures);
+      }
+      this.last = Date.now();
+      this.busy = false;
+      cx.notify();
+    });
+  }
+
+  render(cx) {
+    const t = theme();
+    // The block fits its rows: a limit that appears or goes resizes it.
+    const height = PAD + HEAD + Math.max(this.windows.length, 0) * ROW;
+    if (!checking() && height !== this.height) {
+      this.height = height;
+      cx.spawn(async () => { run("layout.resize", { id: "claude-usage", px: height }); });
+    }
+    // Name and percentage (what you glance at), the bar, then when it frees up. Amber from 70%, red from 90%.
+    const bar = (w, key) => {
+      const color = w.used >= 90 ? t.blocked : w.used >= 70 ? t.working : t.muted;
+      return v_flex().id(key).h(ROW).justify_center().gap(4)
+        .child(h_flex().justify_between().text_size(11.5)
+          .child(div().text_color(t.muted).child(w.label))
+          .child(div().font_medium().text_color(w.used >= 70 ? color : t.foreground).child(`${Math.round(w.used)}%`)))
+        .child(div().h(5).w_full().rounded(3).bg(t.raised)
+          .child(div().h(5).rounded(3).bg(color).w(`${Math.max(2, w.used)}%`)))
+        .when(Boolean(w.resetsAt), (el) => el.child(div().text_size(10.5).text_color(t.dim).truncate().child(resets(w.resetsAt))));
+    };
+    return v_flex().id("claude-usage").size_full().px(14).py(10).bg(t.chrome).border_t(1).border_color(t.border)
+      .role("button").accessibility_label("Refresh Claude usage")
+      .on_click((_e, cx) => this.load(cx, true))
+      .child(h_flex().h(HEAD).items_center().gap(6).text_size(11.5)
+        .child(div().font_medium().text_color(t.foreground).child("Claude"))
+        .when(Boolean(this.error), (el) => el.child(div().flex_1().min_w(0).truncate().text_size(10.5).text_color(t.blocked).child(this.error)))
+        .when(!this.error && !this.windows.length, (el) => el.child(div().text_size(10.5).text_color(t.dim).child("Loading…"))))
+      .children(this.windows.map((w, n) => bar(w, `claude-${n}`)));
+  }
+}
