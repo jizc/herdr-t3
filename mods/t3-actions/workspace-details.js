@@ -2,7 +2,7 @@
 // Only Details watches its source: a menu acts on it after a last check, and goes with Details when it goes.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { checking, props, settings, closeOverlay, exec, notify, theme, window, shared, setShared } from "herdr";
+import { checking, props, settings, closeOverlay, exec, notify, theme, shared, setShared } from "herdr";
 import { stop, focusRoot, focusStop, onStop } from "./focus.js";
 import { hasOpen } from "./popup-menu.js";
 import { split, cardRow } from "./button.js";
@@ -12,7 +12,7 @@ import { detailsControl, state } from "./actions.js";
 import { reviewDetailsView, prefetchRange } from "./review-details.js";
 import { menuKeys, propsLit } from "./list.js";
 import { menuRow, menuRule, MENU_ROW } from "./menu-row.js";
-import { installedTargets, knownTargets, openTarget, targetIcon, targetsMenu, openInHeight } from "./open-in.js";
+import { installedTargets, knownTargets, openTarget, targetIcon, targetsMenu, openInHeight, fileManager, openInHere } from "./open-in.js";
 import { glow, tip, tipMark } from "./tip.js";
 import { nameText, measuredTooltip } from "./measured-text.js";
 
@@ -61,12 +61,12 @@ export function initDetails(view, cx) {
   // The Review row's range menu reads as Details opens, so its first opening has its counts.
   if (!checking() && detailsVisibility().review !== false) prefetchRange(cx);
   view.machineName = source.machine || "This computer";
-  view.targets = knownTargets() ?? ["Finder"];
-  view.target = "Finder";
-  if (!source.machine && window()?.platform === "macos") cx.spawn(async (cx) => {
+  view.targets = knownTargets() ?? [fileManager()];
+  view.target = fileManager();
+  if (!source.machine && openInHere()) cx.spawn(async (cx) => {
     view.targets = await installedTargets();
-    view.target = view.targets.includes(shared(KEY.openTarget)) ? shared(KEY.openTarget) : "Finder";
-    if (shared(KEY.openTarget) && view.target === "Finder") setShared(KEY.openTarget, "Finder");
+    view.target = view.targets.includes(shared(KEY.openTarget)) ? shared(KEY.openTarget) : fileManager();
+    if (shared(KEY.openTarget) && view.target === fileManager()) setShared(KEY.openTarget, fileManager());
     cx.notify();
   });
   if (!checking() && !source.machine) cx.spawn(async (cx) => {
@@ -138,9 +138,9 @@ function machineRow(view, t, s) {
 }
 
 function openInRow(view, t, s) {
-  const available = !s.machine && window()?.platform === "macos" && Boolean(s.folder);
+  const available = !s.machine && openInHere() && Boolean(s.folder);
   const targets = knownTargets() ?? view.targets, target = targets.includes(shared(KEY.openTarget)) ? shared(KEY.openTarget) : view.target;
-  const reason = s.machine ? "Local applications cannot open a remote directory" : !s.folder ? "No working directory" : "Open in is only available on macOS";
+  const reason = s.machine ? "Local applications cannot open a remote directory" : !s.folder ? "No working directory" : "Open in is only available on macOS and Windows";
   return split(t, { id: "details-open-row", mainId: "details-finder", moreId: "details-open-more", chevron: CHEVRON, size: "row",
     hot: splitHot(view, "details-finder", "details-open-more"), on: hasOpen(props().overlay, "open-in"), locked: !available, label: `Open in ${target}`, moreLabel: "Choose application" },
     main => tip(view, t, "details-finder", available ? s.folder : reason, stop(view, t, "details-finder", main.on_hover(glow(view, "details-finder")).when(available, el => el.on_click(() => {

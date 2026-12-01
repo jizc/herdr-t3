@@ -2,7 +2,7 @@
 // The app menu both open is drawn here too (targetsMenu), each in a popup of its own mod.
 import { image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { checking, exec, theme } from "herdr";
+import { checking, exec, theme, window } from "herdr";
 import { focusRoot } from "./focus.js";
 import { menuKeys, scrollList } from "./list.js";
 import { menuRow, MENU_ROW } from "./menu-row.js";
@@ -11,15 +11,37 @@ import { menuRow, MENU_ROW } from "./menu-row.js";
 const EDITORS = ["Cursor", "Trae", "Kiro", "Visual Studio Code", "Visual Studio Code - Insiders", "VSCodium", "Zed", "Antigravity",
   "IntelliJ IDEA", "Aqua", "CLion", "DataGrip", "DataSpell", "GoLand", "PhpStorm", "PyCharm", "Rider", "RubyMine", "RustRover", "WebStorm"];
 
+// Windows has no LaunchServices: an editor is there when its command line launcher is on PATH (as `code` is), opened through
+// PowerShell, which runs the .cmd shims most of them are. The file manager is Explorer.
+const WINDOWS_CLI = { Cursor: "cursor", Trae: "trae", Kiro: "kiro", "Visual Studio Code": "code", "Visual Studio Code - Insiders": "code-insiders",
+  VSCodium: "codium", Zed: "zed", Antigravity: "antigravity", "IntelliJ IDEA": "idea", CLion: "clion", DataGrip: "datagrip", DataSpell: "dataspell",
+  GoLand: "goland", PhpStorm: "phpstorm", PyCharm: "pycharm", Rider: "rider", RubyMine: "rubymine", RustRover: "rustrover", WebStorm: "webstorm" };
+// A check's fake herdr may have no window(): then this is neither.
+const platform = () => { try { return window()?.platform; } catch { return null; } };
+const onWindows = () => platform() === "windows";
+const quote = (text) => `'${text.replace(/'/g, "''")}'`;
+const powershell = (command) => exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", command]);
+
+/** Where Open in works: here, on macOS and Windows. */
+export const openInHere = () => ["macos", "windows"].includes(platform());
+/** The file manager, the first target and the fallback: Finder, or Explorer on Windows. */
+export const fileManager = () => (onWindows() ? "Explorer" : "Finder");
+
+async function windowsEditors() {
+  const r = await powershell(`Get-Command ${Object.values(WINDOWS_CLI).join(",")} -CommandType Application,ExternalScript -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }`).catch(() => null);
+  const found = new Set((r?.stdout ?? "").split(/\r?\n/).map((n) => n.trim().toLowerCase().replace(/\.(cmd|bat|exe|ps1)$/, "")).filter(Boolean));
+  return EDITORS.filter((name) => found.has(WINDOWS_CLI[name]));
+}
+
 export function installedTargets() {
-  if (checking()) return Promise.resolve(["Finder"]);
+  if (checking()) return Promise.resolve([fileManager()]);
   const cache = globalThis.t3OpenInTargets;
   if (cache?.version === 3) return cache.promise;
   const entry = { version: 3, names: null, promise: null };
-  entry.promise = Promise.all(EDITORS.map(async name => {
+  entry.promise = (onWindows() ? windowsEditors() : Promise.all(EDITORS.map(async name => {
     const r = await exec("open", ["-Ra", name]).catch(() => null);
     return r?.code === 0 ? name : null;
-  })).then(names => entry.names = ["Finder", ...names.filter(Boolean)]);
+  }))).then(names => entry.names = [fileManager(), ...names.filter(Boolean)]);
   globalThis.t3OpenInTargets = entry;
   return entry.promise;
 }
@@ -30,6 +52,7 @@ export const knownTargets = () => globalThis.t3OpenInTargets?.version === 3 ? gl
 /** @param {string} name @param {string} path @param {() => boolean} [isCurrent] */
 export async function openTarget(name, path, isCurrent = () => true) {
   if (!path || !isCurrent()) return null;
+  if (onWindows()) return openOnWindows(name, path);
   if (!EDITORS.includes(name)) name = "Finder";
   if (name !== "Finder") {
     const present = await exec("open", ["-Ra", name]).catch(() => null);
@@ -41,8 +64,20 @@ export async function openTarget(name, path, isCurrent = () => true) {
   return name;
 }
 
+async function openOnWindows(name, path) {
+  const cli = WINDOWS_CLI[name];
+  if (cli) {
+    const r = await powershell(`& ${quote(cli)} ${quote(path)}`).catch(() => null);
+    if (r?.code === 0) return name;
+    globalThis.t3OpenInTargets = null;
+  }
+  // explorer.exe exits 1 even when it opened: only a failure to start it is one.
+  await exec("explorer.exe", [path.replace(/\//g, "\\")]);
+  return "Explorer";
+}
+
 // T3's OpenInPicker: brand art in its own colours, a one-colour brand mark in the text's, any other app the dim generic window.
-const APP_ART = { Finder: "finder", "Visual Studio Code": "vscode", VSCodium: "vscodium" }, APP_MARKS = { Cursor: "cursor", Zed: "zed" };
+const APP_ART = { Finder: "finder", "Visual Studio Code": "vscode", VSCodium: "vscodium" }, APP_MARKS = { Cursor: "cursor", Zed: "zed", Explorer: "folder-open" };
 /** `mod` the folder whose icons/ holds them (scripts/sync.sh copies them into Files). @param {string} mod @param {string} name @param {any} t */
 export function targetIcon(mod, name, t, size = 16) {
   if (APP_ART[name]) return image(`${mod}/icons/${APP_ART[name]}.svg`).size(size).flex_none();

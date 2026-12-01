@@ -11,7 +11,7 @@ import { treeRows, treeIndex, pathEntries, sortEntries, treeKey, treeList, treeR
 import { withNav, treeHead, navOpen, setNavOpen, holdWidth, NAV_NARROW, navShown } from "./nav-column.js";
 import { MENU_W, FOLDER_H, MENU_CLOSED, openMenu, closeMenus, rowItems, launch, initMenu, closeMenu, menuView } from "./menus.js";
 import { KEY, wrapLines, setWrapLines } from "./store.js";
-import { installedTargets, knownTargets, targetIcon, openInHeight } from "./open-in.js";
+import { installedTargets, knownTargets, targetIcon, openInHeight, fileManager, openInHere } from "./open-in.js";
 import { split, ghostButton, tint, GROUP_GAP } from "./button.js";
 import { loadingState, noticeBar } from "./panel-states.js";
 import { stopsInit, stopsEnd, enter, focusRoot, stop, within } from "./focus.js";
@@ -84,8 +84,8 @@ export default class Files extends View {
     this.fs.hold = () => this.searchFocused || this.treeHandle.is_focused() || this.navHandle.is_focused();
     this.search.on("focus", (_e, cx) => { this.searchFocused = true; cx.notify(); });
     this.search.on("blur", (_e, cx) => { this.searchFocused = false; cx.notify(); });
-    this.targets = ["Finder"];
-    if (window()?.platform === "macos") cx.spawn(async cx => { this.targets = await installedTargets(); cx.notify(); });
+    this.targets = [fileManager()];
+    if (openInHere()) cx.spawn(async cx => { this.targets = await installedTargets(); cx.notify(); });
     this.navOpen = navOpen();
     /** @type {boolean | undefined} */
     this.narrowNav = undefined;
@@ -628,7 +628,7 @@ export default class Files extends View {
 
   // A tree row's menu, at the pointer (or, from the keys, where the app puts one, its first row lit).
   rowMenu(st, path, keys = false) {
-    const agent = terminalFor(st.id), editors = (knownTargets() ?? this.targets).filter(name => name !== "Finder");
+    const agent = terminalFor(st.id), editors = (knownTargets() ?? this.targets).filter(name => name !== fileManager());
     const n = rowItems({ remote: Boolean(st.on), platform: window()?.platform, agent, editors }).length;
     openMenu("row", { height: 8 + n * MENU_ROW }, { source: this.source(st), path, agent: agent ? { terminal: agent.terminal } : null, editors }, keys);
     this.opened = { id: `row:${path}`, at: Date.now() };
@@ -749,7 +749,7 @@ export default class Files extends View {
   // T3's OpenInPicker in its header, outlined: the app's icon opens the file or folder there; ⌄ picks the app (menus.js,
   // open-in.js's list, Details' too), its menu's right edge with the pair's.
   openControl(st, t) {
-    const names = knownTargets() ?? this.targets, target = names.includes(shared(KEY.openTarget)) ? shared(KEY.openTarget) : "Finder", available = !st.on && window()?.platform === "macos";
+    const names = knownTargets() ?? this.targets, target = names.includes(shared(KEY.openTarget)) ? shared(KEY.openTarget) : fileManager(), available = !st.on && openInHere();
     const id = "t3-files-open-in", moreId = "t3-files-open-more";
     const hover = key => (over, cx) => { if (over) this.hot = key; else if (this.hot === key) this.hot = null; cx.notify(); };
     const hot = this.hot === id || within(this, [id]) ? "main" : this.hot === moreId || within(this, [moreId]) ? "more" : null;
