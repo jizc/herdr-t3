@@ -152,13 +152,15 @@ export default class ClaudeUsage extends View {
         w.resetsAt && detailsLine(t, icon("clock"), resetsCard(w.resetsAt)),
         ...parts.map((part) => detailsLine(t, div().size(8).mx(2).flex_none().rounded(4).bg(t.accent), `${part.name}: ${Math.round(part.used)}% of the weekly limit`)),
         detailsLine(t, icon("rotate-cw"), "Click to refresh"),
-      ]).ml(18);
+      ]).ml(10);
       const hover = (on, cx) => {
         if (on) { this.hovered = key; detailsFor(this, key, cx); }
         else if (this.hovered === key) { this.hovered = null; detailsFor(this, null, cx); }
         cx.notify();
       };
-      return v_flex().id(key).relative().h(ROW).justify_center().gap(4)
+      // Lit while hovered or while its card is up, as an Inbox row.
+      return v_flex().id(key).relative().h(ROW).px(8).rounded(6).justify_center().gap(4)
+        .when(up || this.hovered === key, (el) => el.bg(t.hover)).hover((s) => s.bg(t.hover))
         .on_hover(hover).on_mouse_move((e) => detailsAt(this, key, e))
         .child(Popup.new(`details-${key}`, div()).absolute().top(-1).right(-1).size(1).when(up, (pop) => pop.content(card())))
         .child(h_flex().justify_between().text_size(11.5)
@@ -178,10 +180,10 @@ export default class ClaudeUsage extends View {
             .child(div().child("·"))))
           .when(Boolean(w.resetsAt), (el) => el.child(div().min_w(0).truncate().child(resets(w.resetsAt)))));
     };
-    return v_flex().id("claude-usage").size_full().px(14).py(10).bg(t.chrome).border_t(1).border_color(t.border)
+    return v_flex().id("claude-usage").size_full().px(6).py(10).bg(t.chrome).border_t(1).border_color(t.border)
       .role("button").accessibility_label("Refresh Claude usage")
       .on_click((_e, cx) => this.load(cx, true))
-      .when(Boolean(note), (el) => el.child(h_flex().h(HEAD).items_center().min_w(0).text_size(10.5)
+      .when(Boolean(note), (el) => el.child(h_flex().h(HEAD).px(8).items_center().min_w(0).text_size(10.5)
         .child(div().min_w(0).truncate().text_color(this.error ? t.blocked : t.dim).child(note))))
       .children(this.windows.map((w, n) => bar(w, `claude-${n}`)));
   }
