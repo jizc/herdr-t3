@@ -42,11 +42,20 @@ async function usage() {
       .filter((p) => p.name && Number.isFinite(p.used) && p.used > 0);
     return u.limits.filter((l) => l.kind in order && Number.isFinite(Number(l.percent)))
       .sort((a, b) => order[a.kind] - order[b.kind])
-      .map((l) => ({ label: label(l), used: clamp(l.percent), resetsAt: ms(l.resets_at), parts: l.kind === "weekly_all" ? parts : [] }));
+      .map((l) => ({ label: label(l), used: clamp(l.percent), resetsAt: ms(l.resets_at), minutes: l.kind === "session" ? 300 : 10080, parts: l.kind === "weekly_all" ? parts : [] }));
   }
   return [["5-hour", u.five_hour], ["Weekly", u.seven_day]]
     .filter(([, w]) => w && Number.isFinite(Number(w.utilization)))
-    .map(([label, w]) => ({ label, used: clamp(w.utilization), resetsAt: ms(w.resets_at) }));
+    .map(([label, w]) => ({ label, used: clamp(w.utilization), resetsAt: ms(w.resets_at), minutes: label === "5-hour" ? 300 : 10080 }));
+}
+
+// As T3 Code's pace: how much of the window has gone by, and whether use runs ahead of it, more than 5 points either way.
+function pace(w) {
+  if (!w.resetsAt || !w.minutes) return null;
+  const length = w.minutes * 60_000;
+  const elapsed = Math.max(0, Math.min(1, (length - (w.resetsAt - Date.now())) / length));
+  const gap = w.used - elapsed * 100;
+  return { elapsed: elapsed * 100, word: gap > 5 ? "ahead of pace" : gap < -5 ? "under pace" : "on pace" };
 }
 
 // "resets in 25m", "resets at 14:20" (today), "resets on Mon 02:29" (another day).
@@ -114,13 +123,19 @@ export default class ClaudeUsage extends View {
       const rest = Math.max(0, w.used - parts.reduce((n, p) => n + p.used, 0));
       const segments = [...parts.map((p) => ({ used: p.used, color: t.accent })), { used: rest, color }].filter((s) => s.used > 0);
       const fill = segments.length ? segments : [{ used: 2, color }];
+      // Pace: a tick where even spending would be by now, and a word beside the percentage; ahead of it is amber.
+      const p = pace(w);
       return v_flex().id(key).h(ROW).justify_center().gap(4)
         .child(h_flex().justify_between().text_size(11.5)
           .child(div().text_color(t.muted).child(w.label))
-          .child(div().font_medium().text_color(w.used >= 70 ? color : t.foreground).child(`${Math.round(w.used)}%`)))
-        .child(h_flex().h(5).w_full().rounded(3).bg(t.raised)
+          .child(h_flex().gap(6).items_center()
+            .when(Boolean(p), (el) => el.child(div().text_size(10.5).text_color(p.word === "ahead of pace" ? t.working : t.dim).child(p.word)))
+            .child(div().font_medium().text_color(w.used >= 70 ? color : t.foreground).child(`${Math.round(w.used)}%`))))
+        .child(h_flex().relative().h(5).w_full().rounded(3).bg(t.raised)
           .children(fill.map((s, i) => div().h(5).bg(s.color).w(`${s.used}%`)
-            .when(i === 0, (el) => el.rounded_l(3)).when(i === fill.length - 1, (el) => el.rounded_r(3)))))
+            .when(i === 0, (el) => el.rounded_l(3)).when(i === fill.length - 1, (el) => el.rounded_r(3))))
+          .when(Boolean(p), (el) => el.child(div().absolute().top(-3).h(11).w(2).ml(-1).rounded(1).bg(t.foreground)
+            .left(`${Math.max(1, Math.min(99, p.elapsed))}%`))))
         .child(h_flex().gap(5).items_center().text_size(10.5).text_color(t.dim).min_w(0)
           .children(parts.map((p) => h_flex().gap(4).items_center().flex_none()
             .child(div().size(6).rounded(3).bg(t.accent))
