@@ -39,7 +39,7 @@ export function iconInit(view, cx) {
   const s = spaceOf();
   if (!s) return;
   cx.spawn(async (cx) => {
-    const { root, chosen } = await iconSetting(s, panes()).catch(() => ({}));
+    const { root, chosen } = await iconSetting(s, panes()).catch(() => ({ root: null, chosen: null }));
     view.root = root ?? null;
     view.chosen = chosen ?? null;
     if (chosen && !view.text) setText(view, chosen);

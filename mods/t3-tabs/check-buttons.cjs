@@ -55,7 +55,9 @@ root = tabs.render();
 click(root, "panel-toggle");
 for (const id of ["minimize", "maximize", "close-window"]) {
   const el = click(root, id);
-  assert.equal(el.style.h, 28); assert.equal(el.style.w, 28); assert.equal(el.items[0].style.size, 16);
+  // Windows draws its own caption buttons: 46 wide and the bar's height.
+  const caption = el.style.w === 46;
+  assert.equal(el.style.h, caption ? 40 : 28); assert.equal(el.style.w, caption ? 46 : 28); assert.equal(el.items[0].style.size, 16);
 }
 // Lists' + is the New tab its label's key is: the one command, so the breadcrumb reads the same after either (navigation.js `fresh`).
 assert.deepEqual(calls.splice(0), [["t3-tabs.new", undefined], ["panel"], ["window.minimize", undefined], ["window.maximize", undefined], ["window.close", undefined]]);

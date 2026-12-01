@@ -128,6 +128,7 @@ function agentItems(address, extra = {}) {
       ...(inbox && a ? napping ? [["Wake", `t3-tabs.wake:${address}`, {}]] : treeStatus(own, kids) !== "blocked" ? [["Snooze", "snooze", { address }]] : [] : []),
       ...(inbox && a && treeStatus(own, kids) === "idle" && Number(k.turn) > 0 ? [["Mark unread", `t3-tabs.unread:${address}`, {}]] : []),
     ],
+    (() => { const at = agentPlace(address); return placeItems(at.folder, at.machine, extra.github); })(),
     [
       // A named pane names the agent (name.js): its tab's name wouldn't show.
       ...(a?.pane_name ? [["Rename pane", "pane.rename", { pane: a.pane }]]
@@ -135,7 +136,6 @@ function agentItems(address, extra = {}) {
       ["Copy address", "copy", { text: address }],
       ...(parent ? [[`Send back to ${parent.name || parent.address}`, "terminal.park", { terminal: address }]] : []),
     ],
-    (() => { const at = agentPlace(address); return placeItems(at.folder, at.machine, extra.github); })(),
     pane ? [["Close pane", "pane.close", { pane: pane.pane }]] : [],
   );
 }

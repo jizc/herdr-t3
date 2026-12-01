@@ -5,7 +5,7 @@ import { View, div, svg } from "gpui-kit";
 import { foldArrow, planMotion, flying, leavingRows } from "./motion.js";
 import { v_flex, h_flex } from "gpui-base";
 import { checking, spaces, machines, panes, focused, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, props, layout, nextCommand, notify } from "herdr";
-import { projectMark, monogramColor, tintRow, STRIPE, isIconFile, setCustomIcon } from "./project.js";
+import { projectMark, monogramColor, tintRow, STRIPE, isIconFile, setCustomIcon, migrateKeys } from "./project.js";
 import { newSpaceButton } from "./new-space.js";
 import { repoFacts } from "./repos.js";
 import { spaceOrdering } from "./ordering.js";
@@ -182,6 +182,7 @@ export default class Spaces extends View {
     const rows = this.order.rows(sp, ps), lifting = Boolean(this.drag?.moved), here = sp.find(s => s.active)?.machine ?? null;
     // Each space's color as shown: its own, else (a worktree) its checkout's. Published for t3-agents, which can't see which
     // spaces are worktrees of which.
+    migrateKeys();
     const own = shared(KEY.tint) ?? {}, tints = {};
     for (const r of rows) {
       const c = r.head ? null : own[r.w.id] ?? (r.parent ? own[r.parent] : null);
@@ -344,7 +345,8 @@ export default class Spaces extends View {
     const rowId = `space-${w.id}`;
     const el = v_flex()
       .relative()
-      .pl(8 + sh).pr(8)
+      .px(8)
+      .when(sh > 0, (el) => el.pl(8 + sh))
       .h(ROW)
       .flex_none()
       .justify_center()

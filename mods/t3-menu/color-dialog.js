@@ -7,6 +7,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, Input, InputState, Slider, SliderTrack, SliderIndicator, SliderThumb, SliderState } from "gpui-base";
 import { props, closeOverlay, theme, spaces, shared, setShared } from "herdr";
 import { KEY } from "./store.js";
+import { alpha } from "./color.js";
 
 export const COLOR_DIALOG = { width: 380, height: 352 };
 const SWATCHES = [
@@ -14,8 +15,10 @@ const SWATCHES = [
   ["Cyan", "#00a2c7"], ["Blue", "#3e63dd"], ["Violet", "#8e4ec6"], ["Pink", "#d6409f"], ["Brown", "#ad7f58"],
 ];
 // Slider ranges, in hundredths for L and C. Random draws from the inner band.
-const L_RANGE = [50, 85], C_RANGE = [4, 20];
-const RANDOM_L = [0.6, 0.75], RANDOM_C = [0.11, 0.17];
+/** @type {[number, number]} */ const L_RANGE = [50, 85];
+/** @type {[number, number]} */ const C_RANGE = [4, 20];
+/** @type {[number, number]} */ const RANDOM_L = [0.6, 0.75];
+/** @type {[number, number]} */ const RANDOM_C = [0.11, 0.17];
 const SEGMENTS = 30;
 
 // --- OKLCH <-> sRGB (Björn Ottosson's OKLab) ---
@@ -164,7 +167,7 @@ export function colorRender(view) {
   const swatch = (label, color) => div().id(`sw-${label}`).size(24).flex_none().rounded_full()
     .role("button").accessibility_label(label).cursor_pointer()
     .bg(color ?? t.surface)
-    .border(2).border_color(now === color ? t.foreground : color ? color + "00" : t.input)
+    .border(2).border_color(now === color ? t.foreground : color ? alpha(color, "00") : t.input)
     .hover((s) => s.border_color(t.muted))
     .when(!color, (el) => el.flex().items_center().justify_center().text_size(12).text_color(t.dim).child("∅"))
     .on_click(() => save(color));
