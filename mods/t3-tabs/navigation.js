@@ -9,11 +9,12 @@ import { rememberProjects } from "./projects.js";
 import { t3Settings } from "./layout-settings.js";
 import { KEY } from "./store.js";
 import { writeLabel } from "./labels.js";
+import { localWindows, folderThere } from "./windows.js";
 
 // Checks a local directory via `sh` (`fs/promises` is sandboxed to manifest read roots and has no stat); fails open on shell errors.
 async function folderExists(folder) {
   try {
-    const r = await exec("sh", ["-c", '[ -d "$1" ]', "sh", folder]);
+    const r = localWindows(folder) ? await folderThere(folder) : await exec("sh", ["-c", '[ -d "$1" ]', "sh", folder]);
     return r.code !== 1;
   } catch {
     return true;

@@ -19,6 +19,7 @@ import { opener, popupOpen, hang } from "./trigger.js";
 import { tip, hoverKept, glow } from "./tip.js";
 import { MENU_ROW } from "./menu-row.js";
 import { LIST, join, parseListing } from "./file-listing.js";
+import { localWindows, listFolder, ignoredIn, copyFile, listFiles } from "./windows.js";
 import { IGNORED, PROBE, REMOTE_SEARCH, REMOTE_MAX, parentOf, nameOf, ancestors, filesRoot, parseIgnored, markIgnored, folderEntries, terms, narrows,
   filterPaths, rankPaths, kindOf, languageOf, readProblem, failedRead, ticket } from "./model.js";
 import { alpha } from "./color.js";
@@ -287,10 +288,10 @@ export default class Files extends View {
     const before = drawn();
     const inIgnored = [rel, ...ancestors(rel)].some((p) => p && st.ignored.has(p));
     const [r, ig] = await Promise.all([
-      limited(fresh, () => exec("sh", ["-c", LIST, "files", dir], { on: st.on })).catch((e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) })),
+      limited(fresh, () => localWindows(dir, st.on) ? listFolder(dir) : exec("sh", ["-c", LIST, "files", dir], { on: st.on })).catch((e) => ({ code: 1, stdout: "", stderr: String(e?.message ?? e) })),
       // Asked in the folder itself, so Git answers for the repository it's in, a clone inside the space's folder too, as T3's;
       // in none, it says nothing is ignored.
-      !inIgnored ? limited(fresh, () => exec("sh", ["-c", IGNORED, "files", dir, ""], { cwd: dir, on: st.on })).catch(() => null) : null,
+      !inIgnored ? limited(fresh, () => localWindows(dir, st.on) ? ignoredIn(dir) : exec("sh", ["-c", IGNORED, "files", dir, ""], { cwd: dir, on: st.on })).catch(() => null) : null,
     ]);
     if (!fresh()) return false;
     if (r.code !== 0) {
@@ -502,7 +503,7 @@ export default class Files extends View {
         if (r.code !== 0) return { problem: "This image can't be read." };
         await fs.writeFile(dest, Buffer.from(r.stdout.replace(/\s+/g, ""), "base64"));
       } else {
-        const r = await exec("cp", [abs, dest]);
+        const r = localWindows(abs) ? await copyFile(abs, dest) : await exec("cp", [abs, dest]);
         if (r.code !== 0) return { problem: "This image can't be read." };
       }
       if (!fresh()) { await fs.unlink(dest).catch(() => null); return null; }
@@ -580,6 +581,7 @@ export default class Files extends View {
         if (!st.paths) {
           const r = st.git
             ? await exec("git", [...GIT, "ls-files", "-co", "--exclude-standard", "-z"], { cwd: st.root }).catch(() => null)
+            : localWindows(st.root) ? await listFiles(st.root, 200000).catch(() => null)
             : await exec("sh", ["-c", "find . -name .git -prune -o -type f -print | sed 's|^\\./||' | head -n 200000"], { cwd: st.root }).catch(() => null);
           if (!fresh()) return;
           if (!r || r.code !== 0) return done({ error: "Files can't be searched. Click to retry." });
