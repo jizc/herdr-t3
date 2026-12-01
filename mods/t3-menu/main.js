@@ -128,12 +128,12 @@ function agentItems(address, extra = {}) {
       ...(inbox && a ? napping ? [["Wake", `t3-tabs.wake:${address}`, {}]] : treeStatus(own, kids) !== "blocked" ? [["Snooze", "snooze", { address }]] : [] : []),
       ...(inbox && a && treeStatus(own, kids) === "idle" && Number(k.turn) > 0 ? [["Mark unread", `t3-tabs.unread:${address}`, {}]] : []),
     ],
+    (() => { const at = agentPlace(address); return placeItems(at.folder, at.machine, extra.github); })(),
     [
       ...(rename ? [[tabLeads >= 2 ? "Rename tab" : "Rename", "tab.rename", { id: a.tab }]] : []),
       ["Copy address", "copy", { text: address }],
       ...(parent ? [[`Send back to ${parent.name || parent.address}`, "terminal.park", { terminal: address }]] : []),
     ],
-    (() => { const at = agentPlace(address); return placeItems(at.folder, at.machine, extra.github); })(),
     pane ? [["Close pane", "pane.close", { pane: pane.pane }]] : [],
   );
 }

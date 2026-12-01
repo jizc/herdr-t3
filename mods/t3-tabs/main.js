@@ -385,7 +385,7 @@ export default class Tabs extends View {
     // it (t3-tokens「规则」P3, R1). At Home neither: its row folds (fitRow); ⌥⌘B still opens the panel there.
     // Windows' own caption buttons: 46 screen px wide and native glyphs whatever the app's zoom; Close turns red (#c42b1c)
     // on hover, as Explorer's. The bar's full height is set, not h_full: the hover card around each sizes to its content.
-    const z = Number(settings()?.zoom) || 1, barH = layoutNode(layout(), "tabs-row")?.size?.px ?? 40;
+    const z = Number(settings()?.zoom) || 1, barH = ROW_PX;
     const caption = (id, icon, label, action, close = false) => tip(this, t, id, label, stop(this, t, id, div().id(id).w(46 / z).h(barH).flex_none().flex().items_center().justify_center()
       .text_color(close && this.hot === id ? "#ffffff" : t.foreground)
       .hover(s => s.bg(close ? "#c42b1c" : t.hover)).on_hover(glow(this, id))
@@ -397,9 +397,9 @@ export default class Tabs extends View {
         .child(caption("maximize", `mods/t3-tabs/icons/${w.maximized ? "win-restore" : "win-max"}.svg`, w.maximized ? "Restore" : "Maximize", () => run("window.maximize")))
         .child(caption("close-window", "mods/t3-tabs/icons/win-close.svg", "Close window", () => run("window.close"), true))
       : h_flex().flex_none().ml(8).items_center()
-      .child(button("minimize", w.platform === "windows" ? "mods/t3-tabs/icons/win-min.svg" : undefined, "Minimize", () => run("window.minimize"), undefined, w.platform === "windows" ? undefined : "−"))
-      .child(button("maximize", w.platform === "windows" ? `mods/t3-tabs/icons/${w.maximized ? "win-restore" : "win-max"}.svg` : undefined, w.maximized ? "Restore" : "Maximize", () => run("window.maximize"), undefined, w.platform === "windows" ? undefined : "□"))
-      .child(button("close-window", w.platform === "windows" ? "mods/t3-tabs/icons/win-close.svg" : "mods/t3-tabs/icons/x.svg", "Close window", () => run("window.close")));
+      .child(button("minimize", undefined, "Minimize", () => run("window.minimize"), undefined, "−"))
+      .child(button("maximize", undefined, w.maximized ? "Restore" : "Maximize", () => run("window.maximize"), undefined, "□"))
+      .child(button("close-window", "mods/t3-tabs/icons/x.svg", "Close window", () => run("window.close")));
     if (part === "end") {
       // With the Inbox, the breadcrumb's space is the way to a new tab.
       const newTabShown = !this.navigation.atHome && !inboxShown();

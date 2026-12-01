@@ -130,8 +130,15 @@ assert.deepEqual(choose({ tab: "space", target: { id: "s1" } }, "Close"), [["spa
 
 // An agent's menu, the same from a card, an Agents row or the tab bar's title: what it can do now, read from the agent itself.
 {
-  const items = vm.runInContext("items", context), labels = () => JSON.parse(JSON.stringify(items({ tab: "agent", target: { address: "t1" } }, null).map((it) => it[0])));
-  const groups = () => JSON.parse(JSON.stringify(items({ tab: "agent", target: { address: "t1" } }, null).map((it) => it[4])));
+  // Show in Explorer and View on GitHub follow where the agent is; their own asserts are below the state ones.
+  const where = new Set(["Show in Explorer", "View on GitHub"]);
+  const items = vm.runInContext("items", context), labels = () => JSON.parse(JSON.stringify(items({ tab: "agent", target: { address: "t1" } }, null).map((it) => it[0]).filter((l) => !where.has(l))));
+  agentList = [{ address: "t1", pane: "p1", tab: "b1", status: "done", focused: true }];
+  terms = [{ address: "t1", state: "live", turn: 2, labels: {} }];
+  assert.ok(items({ tab: "agent", target: { address: "t1" } }, null).some((it) => it[0] === "Show in Explorer"), "a local agent's folder opens in the file manager");
+  assert.ok(items({ tab: "agent", target: { address: "t1" } }, null, { github: "https://github.com/o/r" }).some((it) => it[0] === "View on GitHub"), "a GitHub origin opens in the browser");
+  // Numbered as they show: the place group between them is left out.
+  const groups = () => { const g = items({ tab: "agent", target: { address: "t1" } }, null).filter((it) => !where.has(it[0])).map((it) => it[4]), seen = [...new Set(g)]; return JSON.parse(JSON.stringify(g.map((n) => seen.indexOf(n)))); };
   const agent = (more = {}, labels = {}) => {
     agentList = [{ address: "t1", pane: "p1", tab: "b1", status: "done", focused: true, ...more }];
     terms = [{ address: "t1", state: "live", turn: 2, labels }];
@@ -202,11 +209,11 @@ assert.deepEqual(choose({ tab: "space", target: { id: "s1" } }, "Close"), [["spa
   agentList = [{ address: "t1", pane: "p1", tab: "b1", status: "working" }, { address: "t2", pane: "p2", tab: "b1", status: "done", focused: true }];
   paneList.push({ pane: "p2", tab: "b1", terminal: "t2" });
   terms = [{ address: "t1", name: "lead", state: "live", status: "working", labels: {} }, { address: "t2", parent: "t1", state: "live", status: "done", labels: {} }];
-  assert.deepEqual(JSON.parse(JSON.stringify(items({ tab: "agent", target: { address: "t2" } }, null).map((it) => it[0]))), ["Settle", "Snooze", "Copy address", "Send back to lead", "Close pane"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(items({ tab: "agent", target: { address: "t2" } }, null).map((it) => it[0]).filter((l) => !where.has(l)))), ["Settle", "Snooze", "Copy address", "Send back to lead", "Close pane"]);
   paneList.pop();
   // One with no pane (a sub-agent the parent still holds): only its address.
   terms = [{ address: "t1", state: "live", status: "working", labels: {} }, { address: "t3", parent: "t1", state: "live", status: "done", labels: {} }];
-  assert.deepEqual(JSON.parse(JSON.stringify(items({ tab: "agent", target: { address: "t3" } }, null).map((it) => it[0]))), ["Copy address", "Send back to t1"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(items({ tab: "agent", target: { address: "t3" } }, null).map((it) => it[0]).filter((l) => !where.has(l)))), ["Copy address", "Send back to t1"]);
   terms = [{ address: "t1", labels: {} }]; agentList = [];
 
   // Rename / Rename tab rules aligned with shared/name.js.
@@ -303,8 +310,8 @@ assert.deepEqual(choose({ tab: "space", target: { id: "s1" } }, "Close"), [["spa
 // A space's, a checkout's and a machine's.
 {
   const items = vm.runInContext("items", context), labels = (p, git = null) => JSON.parse(JSON.stringify(items(p, git).map((it) => it[0])));
-  assert.deepEqual(labels({ tab: "space", target: { id: "s1" } }), ["New tab", "Rename", "Copy path", "Close"]);
-  assert.deepEqual(labels({ tab: "space", target: { id: "s1" } }, "linked"), ["New tab", "Rename", "Copy path", "New worktree", "Open worktree", "Remove worktree", "Close"]);
+  assert.deepEqual(labels({ tab: "space", target: { id: "s1" } }), ["New tab", "Rename", "Copy path", "Set icon…", "Set color…", "Show in Explorer", "Close"]);
+  assert.deepEqual(labels({ tab: "space", target: { id: "s1" } }, "linked"), ["New tab", "Rename", "Copy path", "Set icon…", "Set color…", "Show in Explorer", "New worktree…", "Check out branch…", "Review PR…", "Open worktree", "Remove worktree", "Close"]);
   assert.deepEqual(choose({ tab: "space", target: { id: "s1" } }, "Copy path"), [["clipboard", "/work/s1"]], "where it is now");
   assert.deepEqual(labels({ tab: "checkout", target: { folder: "/work/r", machine: null } }), ["Open", "Copy path"]);
   assert.deepEqual(choose({ tab: "checkout", target: { folder: "/work/r", machine: null } }, "Open"), [["space.new", { folder: "/work/r", machine: "" }]]);
@@ -316,8 +323,8 @@ assert.deepEqual(choose({ tab: "space", target: { id: "s1" } }, "Close"), [["spa
   m.git = { folder: "/work/s1", machine: undefined, kind: "linked" };
   target = { tab: "space", target: { id: "s1" } };
   const tree = m.render(), rows = tree.items;
-  assert.deepEqual(rows.map((r) => r.items.length), [1, 2, 1, 2, 1, 2, 1], "a rule before Rename, New worktree and Remove worktree");
-  assert.deepEqual(rows.map((r) => r.items.at(-1).style.text_color), ["#fg", "#fg", "#fg", "#fg", "#fg", "#red", "#fg"]);
+  assert.deepEqual(rows.map((r) => r.items.length), [1, 2, 1, 2, 1, 2, 2, 1, 1, 1, 2, 1], "a rule before Rename, Set icon, Show in Explorer, New worktree and Remove worktree");
+  assert.deepEqual(rows.map((r) => r.items.at(-1).style.text_color), ["#fg", "#fg", "#fg", "#fg", "#fg", "#fg", "#fg", "#fg", "#fg", "#fg", "#red", "#fg"]);
 }
 
 // New tab's key is cmd-t's only where that key acts, the space in view, as Settle's shows only on the agent in view.

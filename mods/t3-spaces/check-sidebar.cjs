@@ -1587,7 +1587,7 @@ async function checkInbox() {
   delete f.slots["sidebar-lists"]; f.scopes.get("t3-tabs").window = () => ({ platform: "windows", buttons: true });
   delete f.slots.panel; delete f.slots.review;
   fire(find(win.render(cx), "close-window"), "on_hover", true, cx);
-  assert.equal(find(win.render(cx), "close-window").style.text_color, f.theme().foreground, "the window's close lights as the others do: it's no tab's ×");
+  assert.equal(find(win.render(cx), "close-window").style.text_color, "#ffffff", "Windows' close turns white on red, as Explorer's");
   fire(find(win.render(cx), "close-window"), "on_hover", false, cx);
   // The strip under the work column says whether the bar's controls fold, at 1024.
   const measure = f.load("t3-tabs", { part: "measure" });

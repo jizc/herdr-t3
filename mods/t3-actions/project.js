@@ -3,7 +3,6 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { checking, exec, readTextFile, appHome, settings, shared, setShared, spaces, panes, run } from "herdr";
-import { Buffer } from "buffer";
 import { createHash } from "crypto";
 import * as fs from "fs/promises";
 import { KEY } from "./store.js";
@@ -58,7 +57,19 @@ function drawOf(ps) {
 
 // `ps`: panes(), read once by the caller's draw (each read copies every pane). `follow`: drawn beside a mod that keeps looking
 // (t3-spaces, t3-inbox), so it asks only where no one has answered yet.
+// Choices made before the keys took the layout's names, moved once. Derived keys (shown tints, checkouts) are rebuilt.
+let migrated = false;
+export function migrateKeys() {
+  if (migrated) return;
+  migrated = true;
+  for (const [now, was] of [[KEY.customIcons, "space.customIcons"], [KEY.tint, "space.tint"]]) {
+    const old = shared(was);
+    if (old && !shared(now)) setShared(now, old);
+  }
+}
+
 export function projectMark(mod, s, size, t, ps, follow) {
+  migrateKeys();
   // In the inbox, a worktree space wears the mark of the space on its main checkout.
   if (s?.id && mod === "mods/t3-inbox") s = mainSpace(s, ps);
   const icon = s && projectIcon(s, ps, follow);
@@ -308,7 +319,7 @@ export async function repoImages(s, ps) {
   const r = await exec("git", ["ls-files", "-co", "--exclude-standard", "--", ...ICON_TYPES.map((x) => `:(icase)*${x}`)], { cwd: root, on });
   const files = r.code === 0 ? [...new Set(r.stdout.split("\n").map((f) => f.trim()).filter(Boolean))] : [];
   const depth = (f) => f.split("/").length;
-  files.sort((a, b) => (LIKELY.test(b) - LIKELY.test(a)) || depth(a) - depth(b) || a.length - b.length || a.localeCompare(b));
+  files.sort((a, b) => (Number(LIKELY.test(b)) - Number(LIKELY.test(a))) || depth(a) - depth(b) || a.length - b.length || a.localeCompare(b));
   return { root, files };
 }
 
@@ -411,8 +422,8 @@ function checkout(s, ps) {
 export const STRIPE = 5;
 export function tintRow(el, on, color, radius) {
   if (!color) return el;
-  return el.border(1).border_color(color + (on ? "80" : "00"))
-    .child(div().absolute().left(2).top(2).bottom(2).w(10).rounded_l(radius - 3).border_l(3).border_color(color + "b3"));
+  return el.border(1).border_color(alpha(color, on ? "80" : "00"))
+    .child(div().absolute().left(2).top(2).bottom(2).w(10).rounded_l(radius - 3).border_l(3).border_color(alpha(color, "b3")));
 }
 
 // A space's color (shared KEY.tint, set from the space menu): its own, else (a worktree) its main checkout's.
