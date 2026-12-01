@@ -9,7 +9,7 @@ import { menuKeys, scrollList, propsLit } from "./list.js";
 import { menuRow, menuRule, MENU_ROW } from "./menu-row.js";
 import { hoverRow, subLeft } from "./submenu.js";
 import { openPopup, openBeside, closeSub, subGone, closeChain, closeTops, menuClosed } from "./popup-menu.js";
-import { targetsMenu, awaitTargets, openTarget, targetIcon } from "./open-in.js";
+import { targetsMenu, awaitTargets, openTarget, targetIcon, fileManager } from "./open-in.js";
 import { pierreFileIcon } from "./pierre-icons.js";
 import { KEY, closedKey } from "./store.js";
 import { LIST, join, parseListing } from "./file-listing.js";
@@ -133,7 +133,7 @@ function items(view) {
   const p = props(), t = theme(), s = p.source, ICONS = menuIcons();
   if (p.files === "editors") return p.editors.map(name => ({ id: `editor:${name}`, label: name, glyph: targetIcon(ICONS, name, t), run: () => launch(s, p.path, name, view.check) }));
   if (p.files === "row") return rowItems({ remote: Boolean(s.on), platform: window()?.platform, agent: p.agent, editors: p.editors, deleted: p.deleted }).map(it => ({ ...it, run: (cx) => {
-    if (it.id === "open") launch(s, p.path, shared(KEY.openTarget) ?? "Finder", view.check);
+    if (it.id === "open") launch(s, p.path, shared(KEY.openTarget) ?? fileManager(), view.check);
     else if (it.id === "reveal") exec("open", ["-R", "--", join(s.root, p.path)]).then(r => { if (r.code !== 0) throw new Error(r.stderr); }).catch(e => notify({ title: "Couldn't reveal in Finder", body: String(e), level: "error" }));
     else if (it.id === "copy-path") cx.write_to_clipboard(p.path);
     else if (it.id === "mention" && p.agent) mention(p.path, p.agent.terminal, cx);
