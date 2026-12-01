@@ -383,7 +383,20 @@ export default class Tabs extends View {
     // The work header's end: Lists' terminal + before Details (t3-actions' block), so it never moves Details; after Details the panel's
     // toggle while no panel head owns it, then the window's buttons. tabs-end-inset keeps the toggle where the open panel's head puts
     // it (t3-tokens「规则」P3, R1). At Home neither: its row folds (fitRow); ⌥⌘B still opens the panel there.
-    const windowButtons = () => h_flex().flex_none().ml(8).items_center()
+    // Windows' own caption buttons: 46 screen px wide and native glyphs whatever the app's zoom; Close turns red (#c42b1c)
+    // on hover, as Explorer's. The bar's full height is set, not h_full: the hover card around each sizes to its content.
+    const z = Number(settings()?.zoom) || 1, barH = layoutNode(layout(), "tabs-row")?.size?.px ?? 40;
+    const caption = (id, icon, label, action, close = false) => tip(this, t, id, label, stop(this, t, id, div().id(id).w(46 / z).h(barH).flex_none().flex().items_center().justify_center()
+      .text_color(close && this.hot === id ? "#ffffff" : t.foreground)
+      .hover(s => s.bg(close ? "#c42b1c" : t.hover)).on_hover(glow(this, id))
+      .role("button").accessibility_label(label)
+      .on_mouse_down("left", stopPress).on_click(action).child(svg(icon).size(16 / z)), 0), { below: true });
+    const windowButtons = () => w.platform === "windows"
+      ? h_flex().id("caption").h(barH).ml(6).flex_none()
+        .child(caption("minimize", "mods/t3-tabs/icons/win-min.svg", "Minimize", () => run("window.minimize")))
+        .child(caption("maximize", `mods/t3-tabs/icons/${w.maximized ? "win-restore" : "win-max"}.svg`, w.maximized ? "Restore" : "Maximize", () => run("window.maximize")))
+        .child(caption("close-window", "mods/t3-tabs/icons/win-close.svg", "Close window", () => run("window.close"), true))
+      : h_flex().flex_none().ml(8).items_center()
       .child(button("minimize", w.platform === "windows" ? "mods/t3-tabs/icons/win-min.svg" : undefined, "Minimize", () => run("window.minimize"), undefined, w.platform === "windows" ? undefined : "−"))
       .child(button("maximize", w.platform === "windows" ? `mods/t3-tabs/icons/${w.maximized ? "win-restore" : "win-max"}.svg` : undefined, w.maximized ? "Restore" : "Maximize", () => run("window.maximize"), undefined, w.platform === "windows" ? undefined : "□"))
       .child(button("close-window", w.platform === "windows" ? "mods/t3-tabs/icons/win-close.svg" : "mods/t3-tabs/icons/x.svg", "Close window", () => run("window.close")));
