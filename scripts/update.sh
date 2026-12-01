@@ -14,20 +14,19 @@ copy_mod() {
     return
   fi
   # Without rsync (Git Bash on Windows), the same copy: excluded names are neither sent nor deleted, checks never sent.
+  # The folder itself stays: a running Herdr writes its generated files into one that reappears, racing the copy.
   keep="gpui-kit.d.ts jsconfig.json"
   while [ "$1" = --exclude ]; do keep="$keep $2"; shift 2; done
   from=${1%/} to=${2%/}
-  held=$(mktemp -d "${TMPDIR:-/tmp}/herdr-t3-held.XXXXXX")
-  for f in $keep; do [ ! -e "$to/$f" ] || cp -p "$to/$f" "$held/"; done
-  rm -rf "$to"
-  cp -R "$from" "$to"
-  find "$to" -name 'check*.cjs' -delete
-  # A running Herdr may write its generated files into the new folder first: then they stay.
-  for f in $keep; do
-    [ ! -e "$from/$f" ] || rm -f "$to/$f"
-    [ ! -e "$held/$f" ] || [ -e "$to/$f" ] || cp -p "$held/$f" "$to/"
+  kept() { for k in $keep; do [ "$1" = "$k" ] && return 0; done; return 1; }
+  mkdir -p "$to"
+  for f in "$to"/* "$to"/.[!.]*; do [ -e "$f" ] || continue; kept "${f##*/}" || rm -rf "$f"; done
+  for f in "$from"/* "$from"/.[!.]*; do
+    [ -e "$f" ] || continue
+    n=${f##*/}
+    case $n in (check*.cjs) continue ;; esac
+    kept "$n" || cp -R "$f" "$to/"
   done
-  rm -rf "$held"
 }
 
 for tool in jq; do command -v "$tool" >/dev/null || { echo "update needs $tool" >&2; exit 1; }; done
