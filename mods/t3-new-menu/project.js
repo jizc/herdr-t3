@@ -104,10 +104,35 @@ const quote = (text) => `'${text.replace(/'/g, "''")}'`;
 const local = (on) => !on && windows();
 const powershell = (command) => exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", command]);
 
+// A folder's repository: its top and whether it's a linked worktree, null outside one. Here it's read from the .git files
+// in this process (a git process can take a second on a busy machine, and menus drew without its rows meanwhile); another
+// machine's is asked of git there. A worktree's .git is a file naming its git dir, which has a commondir; a submodule's has none.
+export async function repoAt(folder, on) {
+  if (on) {
+    const r = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { cwd: folder, on });
+    const lines = (r.stdout ?? "").trim().split(/\r?\n/).map((s) => s.trim());
+    if (r.code !== 0 || lines.length !== 2 || !lines[0] || !lines[1]) return null;
+    return { top: lines[0], linked: lines[1] !== `${lines[0]}/.git` };
+  }
+  const read = (path) => readTextFile(path).catch(() => null);
+  let dir = String(folder ?? "").replace(/\\/g, "/").replace(/\/+$/, "").replace(/^[a-z]:/, (d) => d.toUpperCase());
+  for (let n = 0; dir && n < 64; n++) {
+    if (await read(`${dir}/.git/HEAD`)) return { top: dir, linked: false };
+    const link = (await read(`${dir}/.git`))?.match(/^gitdir:\s*(.+)$/m)?.[1]?.trim();
+    if (link) {
+      const gitdir = /^([a-z]:)?\//i.test(link) ? link : `${dir}/${link}`;
+      return { top: dir, linked: Boolean(await read(`${gitdir}/commondir`)) };
+    }
+    const up = dir.replace(/\/[^/]*$/, "");
+    if (!up || up === dir) break;
+    dir = up;
+  }
+  return null;
+}
+
 // The project a folder is in: its repo's top, as T3's project root, else the folder.
 async function rootOf(on, dir) {
-  const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: dir, on });
-  return (top.code === 0 && top.stdout.trim()) || dir;
+  return (await repoAt(dir, on).catch(() => null))?.top || dir;
 }
 
 // The first of these paths (in the root) that is a file.

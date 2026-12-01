@@ -4,7 +4,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { checking, run, props, openOverlay, closeOverlay, theme, keys, terminals, agents, spaces, panes, focused, exec, setShared, layout, settings, notify, window, readTextFile } from "herdr";
-import { iconSetting, clearCustomIcon } from "./project.js";
+import { iconSetting, clearCustomIcon, repoAt } from "./project.js";
 import { iconInit, iconRender, ICON_DIALOG } from "./icon-dialog.js";
 import { colorInit, colorRender, COLOR_DIALOG } from "./color-dialog.js";
 import { menuKeys, scrollList, propsLit } from "./list.js";
@@ -41,11 +41,8 @@ function place(s) {
 
 // A space's checkout: "main" (a repo's own), "linked" (a worktree), or null.
 async function checkout(folder, on) {
-  const rev = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { cwd: folder, on });
-  const lines = (rev.stdout ?? "").trim().split(/\r?\n/).map((s) => s.trim());
-  if (rev.code !== 0 || lines.length !== 2 || !lines[0] || !lines[1]) return null;
-  const [top, common] = lines;
-  return common === `${top}/.git` ? "main" : "linked";
+  const repo = await repoAt(folder, on);
+  return repo ? (repo.linked ? "linked" : "main") : null;
 }
 
 // The nearest live agent with a pane above an address. Reuse the answer for intermediate shells and pane-less agents.
@@ -395,12 +392,13 @@ export default class Menu extends View {
     const space = p?.tab === "space" && spaces().find((s) => s.id === p.target?.id);
     const folder = space && place(space);
     if (!checking() && folder)
+      // All at once, drawn once: each row the space has comes in together, not one by one.
       cx.spawn(async (cx) => {
-        const kind = await checkout(folder, space.machine).catch(() => null);
+        const [kind, setting, github] = await Promise.all([checkout(folder, space.machine), iconSetting(space, panes()), githubUrl(folder, space.machine, space.branch)]
+          .map((read) => read.catch(() => null)));
         if (kind) this.git = { folder, machine: space.machine, kind };
-        cx.notify();
-        this.chosen = (await iconSetting(space, panes()).catch(() => null))?.chosen ?? null;
-        this.github = await githubUrl(folder, space.machine, space.branch).catch(() => null);
+        this.chosen = setting?.chosen ?? null;
+        this.github = github;
         cx.notify();
       });
     const at = !checking() && p?.tab === "agent" ? agentPlace(p.target?.address) : null;
