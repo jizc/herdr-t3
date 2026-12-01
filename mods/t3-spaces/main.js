@@ -4,8 +4,8 @@
 import { View, div, svg } from "gpui-kit";
 import { foldArrow, planMotion, flying, leavingRows } from "./motion.js";
 import { v_flex, h_flex } from "gpui-base";
-import { checking, spaces, machines, panes, focused, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, props, layout, nextCommand } from "herdr";
-import { projectMark, monogramColor } from "./project.js";
+import { checking, spaces, machines, panes, focused, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, props, layout, nextCommand, notify } from "herdr";
+import { projectMark, monogramColor, tintRow, STRIPE, isIconFile, setCustomIcon } from "./project.js";
 import { newSpaceButton } from "./new-space.js";
 import { repoFacts } from "./repos.js";
 import { spaceOrdering } from "./ordering.js";
@@ -180,6 +180,15 @@ export default class Spaces extends View {
   // `sp`, `ps`: the draw's one read of spaces() and panes().
   grouped(t, sp, ps) {
     const rows = this.order.rows(sp, ps), lifting = Boolean(this.drag?.moved), here = sp.find(s => s.active)?.machine ?? null;
+    // Each space's color as shown: its own, else (a worktree) its checkout's. Published for t3-agents, which can't see which
+    // spaces are worktrees of which.
+    const own = shared(KEY.tint) ?? {}, tints = {};
+    for (const r of rows) {
+      const c = r.head ? null : own[r.w.id] ?? (r.parent ? own[r.parent] : null);
+      if (c) tints[r.w.id] = c;
+    }
+    this.tints = tints;
+    if (JSON.stringify(tints) !== JSON.stringify(shared(KEY.tintShown) ?? {})) setShared(KEY.tintShown, tints);
     const draw = (r, ghost) => r.head ? this.repoHead(r, t, ps, ghost) : this.row(r, t, ps, ghost);
     const entry = (r) => ({ key: r.head ? r.w.id : `space-${r.w.id}`, h: PITCH, m: r.w.machine ?? null, r, el: draw(r), ghost: () => draw(r, true) });
     const plain = (key, m, draw) => ({ key, h: PITCH, m, el: draw(false), ghost: () => draw(true) });
@@ -318,23 +327,33 @@ export default class Spaces extends View {
       .when(Boolean(w.folder), el => el.on_mouse_down("right", (_e, cx) => openMenu(this, "checkout", { folder: w.folder, machine: w.machine ?? null }, cx))), 8);
   }
 
-  row({ w, g, tree, kids = 0, hiding = kids }, t, ps, ghost) {
+  // An image from the space's repo, dropped on it, becomes its project's icon.
+  dropIcon(w, paths) {
+    const path = paths?.find(isIconFile);
+    if (!path) return notify({ title: "Not an image", body: "Drop an SVG, PNG, JPEG, GIF, WebP or ICO file from the space's repo.", level: "warning" });
+    setCustomIcon(w, path, panes()).catch((e) => notify({ title: "Couldn't set icon", body: e?.message ?? String(e), level: "error" }));
+  }
+
+  row({ w, g, tree, kids = 0, hiding = kids, parent }, t, ps, ghost) {
     const on = w.active;
+    // A colored row's content moves past its stripe; a worktree's tree line starts from its checkout's mark.
+    const sh = this.tints?.[w.id] ? STRIPE : 0, psh = parent && this.tints?.[parent] ? STRIPE : 0;
     // A checkout with worktrees folds them as an agent folds its sub-agents: an arrow at the
     // end, and folded, the count; dim, brightening when hovered.
     const foldId = `space-fold-${w.id}`;
     const rowId = `space-${w.id}`;
     const el = v_flex()
       .relative()
-      .px(8)
+      .pl(8 + sh).pr(8)
       .h(ROW)
       .flex_none()
       .justify_center()
       .rounded(8)
       .when(on, (el) => el.bg(t.selected))
+      .map((el) => tintRow(el, on, this.tints?.[w.id], 8))
       // The same tree lines as sub-agents: from the checkout's avatar center, turning into the branch icon.
-      .when(tree === "├─", el => el.child(div().absolute().left(15.25).top(0).bottom(-STACK).w(1.5).bg(t.input)))
-      .when(Boolean(tree), el => el.child(div().absolute().left(15.25).top(-4).h(20).w(9.75).border_l(1.5).border_b(1.5).rounded_bl(6).border_color(t.input)))
+      .when(tree === "├─", el => el.child(div().absolute().left(15.25 + psh).top(0).bottom(-STACK).w(1.5).bg(t.input)))
+      .when(Boolean(tree), el => el.child(div().absolute().left(15.25 + psh).top(-4).h(20).w(9.75 + sh - psh).border_l(1.5).border_b(1.5).rounded_bl(6).border_color(t.input)))
       .child(
         h_flex()
           .w_full().min_w(0)
@@ -365,7 +384,8 @@ export default class Spaces extends View {
         select();
         cx.notify();
       })
-      .on_mouse_down("right", (_e, cx) => openMenu(this, "space", { id: w.id }, cx)),
+      .on_mouse_down("right", (_e, cx) => openMenu(this, "space", { id: w.id }, cx))
+      .on_drop((e) => this.dropIcon(w, e.paths)),
     // A space goes by its mouse-up, which a key isn't.
     8, { enter: select });
   }
