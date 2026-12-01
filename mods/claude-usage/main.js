@@ -9,7 +9,8 @@ import { v_flex, h_flex } from "gpui-base";
 import { checking, home, readTextFile, run, theme } from "herdr";
 
 const EVERY = 3 * 60_000, MAX_WAIT = 15 * 60_000;
-const ROW = 44, HEAD = 22, PAD = 20;
+// A limit's row: its name, bar and reset line (about 41px) with room around it, so neighbours don't run together.
+const ROW = 56, HEAD = 22, PAD = 20;
 const clamp = (n) => Math.max(0, Math.min(100, Number(n)));
 const ms = (v) => (typeof v === "number" ? (v < 1e12 ? v * 1000 : v) : v ? Date.parse(v) : null);
 // The endpoint is rate-limited: after a failure, 3, 6, 12, then 15 minutes.
