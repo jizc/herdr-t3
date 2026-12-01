@@ -9,10 +9,26 @@ keys="$app/keys.json"
 
 # The checks run from the repo: they aren't sent, and -s lets --delete take an older update's copies.
 copy_mod() {
-  rsync -a --delete --exclude gpui-kit.d.ts --exclude jsconfig.json '--filter=-s_check*.cjs' "$@"
+  if command -v rsync >/dev/null; then
+    rsync -a --delete --exclude gpui-kit.d.ts --exclude jsconfig.json '--filter=-s_check*.cjs' "$@"
+    return
+  fi
+  # Without rsync (Git Bash on Windows), the same copy: excluded names are neither sent nor deleted, checks never sent.
+  keep="gpui-kit.d.ts jsconfig.json"
+  while [ "$1" = --exclude ]; do keep="$keep $2"; shift 2; done
+  from=${1%/} to=${2%/}
+  held=$(mktemp -d "${TMPDIR:-/tmp}/herdr-t3-held.XXXXXX")
+  for f in $keep; do [ ! -e "$to/$f" ] || cp -p "$to/$f" "$held/"; done
+  rm -rf "$to"
+  cp -R "$from" "$to"
+  find "$to" -name 'check*.cjs' -delete
+  for f in $keep; do rm -f "$to/$f"; [ ! -e "$held/$f" ] || cp -p "$held/$f" "$to/"; done
+  rm -rf "$held"
 }
 
-for tool in jq rsync; do command -v "$tool" >/dev/null || { echo "update needs $tool" >&2; exit 1; }; done
+for tool in jq; do command -v "$tool" >/dev/null || { echo "update needs $tool" >&2; exit 1; }; done
+# A native Windows jq writes CRLF unless told not to; elsewhere -b may be unknown.
+if jq -b -n 1 >/dev/null 2>&1; then jq() { command jq -b "$@"; }; fi
 [ -d "$app" ] || { echo "no Herdr App home at $app" >&2; exit 1; }
 
 # Hold the lock from the first installed-file read to the last write.
