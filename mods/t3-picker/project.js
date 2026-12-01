@@ -1,5 +1,5 @@
-// A space's mark, as T3 Code's sidebar draws a project (ProjectFavicon): the project's own icon when it has
-// one, else a monogram tinted with a color its name picks.
+// A space's mark, as T3 Code's sidebar draws a project (ProjectFavicon): the project's own icon (an image in
+// its repo chosen by hand, else a well-known favicon), else a monogram tinted with a color its name picks.
 import { image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { checking, exec, readTextFile, appHome, settings, shared, setShared, spaces, panes, run } from "herdr";
@@ -59,6 +59,8 @@ function drawOf(ps) {
 // `ps`: panes(), read once by the caller's draw (each read copies every pane). `follow`: drawn beside a mod that keeps looking
 // (t3-spaces, t3-inbox), so it asks only where no one has answered yet.
 export function projectMark(mod, s, size, t, ps, follow) {
+  // In the inbox, a worktree space wears the mark of the space on its main checkout.
+  if (s?.id && mod === "mods/t3-inbox") s = mainSpace(s, ps);
   const icon = s && projectIcon(s, ps, follow);
   if (icon) return image(icon).size(size).flex_none().rounded(size / 4);
   const text = monogram(s?.name ?? "");
@@ -80,7 +82,62 @@ const PLACES = ["favicon.svg", "favicon.ico", "favicon.png", "public/favicon.svg
 // Then the pages that may link one.
 const PAGES = ["index.html", "public/index.html", "app/routes/__root.tsx", "src/routes/__root.tsx", "app/root.tsx", "src/root.tsx", "src/index.html"];
 
-const ICON_EXTS = new Set([".svg", ".png", ".ico", ".jpg", ".jpeg", ".webp", ".gif"]);
+const ICON_EXTS = new Set([".svg", ".png", ".ico", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"]);
+const extOf = (path) => {
+  const dot = path.lastIndexOf(".");
+  return dot > path.lastIndexOf("/") ? path.slice(dot).toLowerCase() : "";
+};
+// This computer is Windows: its paths start with a drive. Herdr's exec finds no sh there, so PowerShell works its files.
+const windows = () => /^[a-z]:/i.test(appHome());
+const quote = (text) => `'${text.replace(/'/g, "''")}'`;
+const local = (on) => !on && windows();
+const powershell = (command) => exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", command]);
+
+// The project a folder is in: its repo's top, as T3's project root, else the folder.
+async function rootOf(on, dir) {
+  const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: dir, on });
+  return (top.code === 0 && top.stdout.trim()) || dir;
+}
+
+// The first of these paths (in the root) that is a file.
+async function first(on, root, paths) {
+  if (!paths.length) return null;
+  const r = local(on)
+    ? await powershell(`foreach ($f in @(${paths.map(quote).join(",")})) { if (Test-Path -LiteralPath (Join-Path ${quote(root)} $f) -PathType Leaf) { $f; break } }`)
+    : await exec("sh", ["-c", 'for f; do [ -f "$f" ] && { printf %s "$f"; exit; }; done', "sh", ...paths], { cwd: root, on });
+  return r.stdout.trim() || null;
+}
+
+async function readBase64(on, root, path) {
+  const r = local(on)
+    ? await powershell(`[Convert]::ToBase64String([IO.File]::ReadAllBytes((Join-Path ${quote(root)} ${quote(path)})))`)
+    : await exec("sh", ["-c", 'base64 < "$1"', "sh", path], { cwd: root, on });
+  return r.code === 0 ? r.stdout : null;
+}
+
+// An icon, as base64, copied under the app's folder (images show only from there). Named by its content: a
+// changed icon is a new file, so nothing keeps showing the old one.
+// Herdr's fs.writeFile and createHash take text only: given bytes, they write and hash nothing. So the base64
+// is hashed and written as text, then a shell here decodes it into the image.
+async function keep(base64, ext) {
+  base64 = base64.replace(/\s+/g, "");
+  if (!base64) return null;
+  const name = `cache/t3-icons/${createHash("sha256").update(base64).digest("hex").slice(0, 16)}${ext}`;
+  const file = `${appHome()}/${name}`;
+  if (await fs.exists(file)) return name;
+  await fs.mkdir(`${appHome()}/cache/t3-icons`, { recursive: true });
+  const text = `${file}.b64`;
+  await fs.writeFile(text, base64);
+  const r = windows()
+    ? await powershell(`[IO.File]::WriteAllBytes(${quote(file)}, [Convert]::FromBase64String([IO.File]::ReadAllText(${quote(text)})))`)
+    : await exec("sh", ["-c", 'base64 -d < "$1" > "$2"', "sh", text, file]);
+  await fs.unlink(text).catch(() => {});
+  if (r.code !== 0) {
+    await fs.unlink(file).catch(() => {});
+    return null;
+  }
+  return name;
+}
 
 // As T3: an HTML <link rel="icon" href>, else a route's { rel: "icon", href }.
 function linkedIcon(source) {
@@ -104,32 +161,31 @@ const ICON_SCAN = `for d; do top=$(cd "$d" 2>/dev/null && git --no-optional-lock
 // The icon of the project each folder is in, copied under the app's folder (images show only from there); null if it has
 // none, undefined if it couldn't be read. All through exec and readTextFile, so another machine's space works the same.
 async function lookUpAll(on, dirs) {
+  // This Windows computer has no sh: each folder on its own, through PowerShell.
+  if (local(on)) return Promise.all(dirs.map(async (dir) => {
+    const root = await rootOf(on, dir);
+    return finishLook(on, root, await first(on, root, PLACES));
+  }).map((p) => p.catch(() => undefined)));
   const out = (await exec("sh", ["-c", ICON_SCAN, "sh", ...dirs], { on })).stdout.split("\0");
   return Promise.all(dirs.map((dir, i) => finishLook(on, out[2 * i] || dir, out[2 * i + 1] || null).catch(() => undefined)));
 }
 
 async function finishLook(on, root, hit) {
-  const first = async (paths) => (await exec("sh", ["-c", 'for f; do [ -f "$f" ] && { printf %s "$f"; exit; }; done', "sh", ...paths], { cwd: root, on })).stdout || null;
+  // An image chosen for the project wins, as T3's project icon setting; gone from the repo, the usual places do.
+  const chosen = (shared(KEY.customIcons) ?? {})[JSON.stringify([on, root])];
+  const mine = chosen && await first(on, root, [chosen]);
+  if (mine) hit = mine;
   for (const page of PAGES) {
     if (hit) break;
     const href = linkedIcon((await readTextFile(`${root}/${page}`, { on })) ?? "")?.replace(/^\//, "");
     // Inside the folder only, as T3 keeps it.
-    if (href && !href.split("/").includes("..")) hit = await first([`public/${href}`, href]);
+    if (href && !href.split("/").includes("..")) hit = await first(on, root, [`public/${href}`, href]);
   }
   if (!hit) return null;
-  const dot = hit.lastIndexOf(".");
-  const ext = dot > hit.lastIndexOf("/") ? hit.slice(dot).toLowerCase() : "";
+  const ext = extOf(hit);
   if (!ICON_EXTS.has(ext)) return null;
-  const r = await exec("sh", ["-c", 'base64 < "$1"', "sh", hit], { cwd: root, on });
-  if (r.code !== 0) return null;
-  const bytes = Buffer.from(r.stdout.replace(/\s+/g, ""), "base64");
-  // Named by its content: a changed icon is a new file, so nothing keeps showing the old one.
-  const name = `cache/t3-icons/${createHash("sha256").update(bytes).digest("hex").slice(0, 16)}${ext}`;
-  if (!(await fs.exists(`${appHome()}/${name}`))) {
-    await fs.mkdir(`${appHome()}/cache/t3-icons`, { recursive: true });
-    await fs.writeFile(`${appHome()}/${name}`, bytes);
-  }
-  return name;
+  const base64 = await readBase64(on, root, hit);
+  return base64 && keep(base64, ext);
 }
 
 // Where a space is now, as t3-spaces has it: its first terminal's live folder, else where it was made.
@@ -151,6 +207,9 @@ export const newTab = (s) => {
 // shortcut: folders with an icon that no space uses any more stay listed; prune them if the list ever grows noticeably.
 const looked = () => (globalThis.t3ProjectLooked ??= new Map()); // [machine, folder] -> when any copy last looked
 const lastIcon = new Map(); // space -> its icon where it last had an answer
+// Shared KEY.customIcons as last seen, and how many times it has changed since; each place's count when it last looked.
+let chosenStamp = null, chosenEpoch = 0;
+const epochOf = new Map();
 const iconKey = (s, ps) => JSON.stringify([s.machine ?? null, placeOf(s, ps)]);
 const iconsOf = (ps) => (ps ? drawOf(ps).icons ??= shared(KEY.spaceIcons) ?? {} : shared(KEY.spaceIcons) ?? {});
 const fontOf = (ps) => (ps ? drawOf(ps).font ??= settings().font_family ?? "JetBrains Mono" : settings().font_family ?? "JetBrains Mono");
@@ -160,9 +219,16 @@ function projectIcon(s, ps, follow) {
   const key = iconKey(s, ps), icons = iconsOf(ps), known = icons[key] ?? null;
   if (checking()) return known;
   const seen = looked();
+  // A project icon chosen or reset: every place looks again once, followed or not.
+  const stamp = JSON.stringify(shared(KEY.customIcons) ?? {});
+  if (chosenStamp === null) chosenStamp = stamp;
+  else if (stamp !== chosenStamp) { chosenStamp = stamp; chosenEpoch++; }
+  if (!epochOf.has(key)) epochOf.set(key, chosenEpoch);
+  const rechoose = epochOf.get(key) !== chosenEpoch;
   // As T3's cache: a missing icon is looked for again sooner than a found one.
   const stale = !seen.has(key) || Date.now() - seen.get(key) > (known ? 600000 : 60000);
-  if (stale && !(follow && key in icons)) {
+  if (rechoose || (stale && !(follow && key in icons))) {
+    epochOf.set(key, chosenEpoch);
     seen.set(key, Date.now());
     lookLater(s.machine ?? null, key, folder);
   }
@@ -200,4 +266,158 @@ function publishIcons(found) {
   // Each folder a terminal passes through would otherwise stay listed as having none.
   const ps = panes(), used = new Set(spaces().map((x) => iconKey(x, ps)));
   setShared(KEY.spaceIcons, { ...Object.fromEntries(Object.entries(all).filter(([k, icon]) => icon || used.has(k))), ...Object.fromEntries(found) });
+}
+
+// Shared KEY.customIcons: [machine, repo root] -> an image's path in that repo, chosen by hand (the space
+// menu's Set icon, or an image from the repo dropped on the space). As T3, an image in the project only.
+const ICON_TYPES = [...ICON_EXTS];
+export const isIconFile = (path) => ICON_TYPES.includes(extOf(path));
+
+// A space's project and the image chosen for it: { key, root, chosen }.
+export async function iconSetting(s, ps) {
+  const on = s.machine ?? null;
+  const root = await rootOf(on, placeOf(s, ps));
+  const key = JSON.stringify([on, root]);
+  return { key, root, chosen: (shared(KEY.customIcons) ?? {})[key] ?? null };
+}
+
+// A path in the space's repo, relative or absolute. Throws with a message for the person when it isn't an
+// image in the repo.
+export async function setCustomIcon(s, path, ps) {
+  const { key, root } = await iconSetting(s, ps);
+  path = path.trim().replace(/^["']|["']$/g, "").replace(/\\/g, "/");
+  const top = root.replace(/\\/g, "/").replace(/\/+$/, "") + "/";
+  const fold = (p) => (local(s.machine ?? null) ? p.toLowerCase() : p);
+  if (/^([a-z]:)?\//i.test(path)) {
+    if (!fold(path).startsWith(fold(top))) throw new Error(`Pick an image inside ${root}`);
+    path = path.slice(top.length);
+  }
+  path = path.replace(/^\.\//, "");
+  if (!path || path.split("/").includes("..")) throw new Error(`Pick an image inside ${root}`);
+  if (!isIconFile(path)) throw new Error(`Not an image: use ${ICON_TYPES.map((x) => x.slice(1).toUpperCase()).join(", ")}`);
+  if (!(await first(s.machine ?? null, root, [path]))) throw new Error(`No file ${path} in ${root}`);
+  setShared(KEY.customIcons, { ...(shared(KEY.customIcons) ?? {}), [key]: path });
+}
+
+// Every image in the space's repo (tracked or new, not ignored), likeliest icons first: a name saying icon, logo,
+// favicon or brand, then the shallowest. { root, files }.
+const LIKELY = /(^|[\/._-])(favicon|icon|logo|brand|app-?icon)[^\/]*$/i;
+export async function repoImages(s, ps) {
+  const on = s.machine ?? null;
+  const root = await rootOf(on, placeOf(s, ps));
+  const r = await exec("git", ["ls-files", "-co", "--exclude-standard", "--", ...ICON_TYPES.map((x) => `:(icase)*${x}`)], { cwd: root, on });
+  const files = r.code === 0 ? [...new Set(r.stdout.split("\n").map((f) => f.trim()).filter(Boolean))] : [];
+  const depth = (f) => f.split("/").length;
+  files.sort((a, b) => (LIKELY.test(b) - LIKELY.test(a)) || depth(a) - depth(b) || a.length - b.length || a.localeCompare(b));
+  return { root, files };
+}
+
+// An image in the space's repo, copied to show before it's chosen; null if it can't be read.
+export async function previewIcon(s, path, ps) {
+  const on = s.machine ?? null;
+  const root = await rootOf(on, placeOf(s, ps));
+  const base64 = await readBase64(on, root, path);
+  return base64 && keep(base64, extOf(path));
+}
+
+// Thumbnails for images in the space's repo, as the list shows them: path -> its copy, or null (too big to
+// preview, gone). One shell per batch, not per file: a repo can hold hundreds. Copies are named "t" and the
+// file's own hash, beside the icons'.
+const THUMB_MAX = 2 * 1024 * 1024;
+export async function thumbnails(s, paths, ps) {
+  const on = s.machine ?? null;
+  const root = await rootOf(on, placeOf(s, ps));
+  const dir = `${appHome()}/cache/t3-icons`;
+  await fs.mkdir(dir, { recursive: true });
+  const out = Object.fromEntries(paths.map((p) => [p, null]));
+  const take = (stdout) => {
+    for (const line of stdout.split("\n")) {
+      const [path, name] = line.trim().split("\t");
+      if (path in out && name) out[path] = `cache/t3-icons/${name}`;
+    }
+  };
+  if (local(on)) {
+    take((await powershell(`$root = ${quote(root)}; $dir = ${quote(dir)};` +
+      ` foreach ($f in @(${paths.map(quote).join(",")})) { $p = Join-Path $root $f; $i = Get-Item -LiteralPath $p -ErrorAction SilentlyContinue;` +
+      ` if (-not $i -or $i.Length -gt ${THUMB_MAX}) { continue }; $h = (Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.Substring(0, 16).ToLower();` +
+      ` $n = "t$h" + $i.Extension.ToLower(); $d = Join-Path $dir $n; if (-not (Test-Path -LiteralPath $d)) { Copy-Item -LiteralPath $p -Destination $d }; "$f\`t$n" }`)).stdout);
+  } else if (!on) {
+    take((await exec("sh", ["-c", `dir="$1"; shift; for f; do [ -f "$f" ] && [ "$(wc -c < "$f")" -le ${THUMB_MAX} ] || continue;` +
+      ' h=$({ sha256sum "$f" 2>/dev/null || shasum -a 256 "$f"; } | cut -c1-16); e=$(printf %s "${f##*.}" | tr A-Z a-z);' +
+      ' [ -f "$dir/t$h.$e" ] || cp "$f" "$dir/t$h.$e"; printf "%s\\t%s\\n" "$f" "t$h.$e"; done', "sh", dir, ...paths], { cwd: root })).stdout);
+  } else {
+    // Another machine's: its bytes come over as base64, one line each, and are kept here as an icon is.
+    const r = await exec("sh", ["-c", `for f; do [ -f "$f" ] && [ "$(wc -c < "$f")" -le ${THUMB_MAX} ] || continue; printf "%s\\t" "$f"; base64 < "$f" | tr -d "\\n"; echo; done`, "sh", ...paths], { cwd: root, on });
+    for (const line of r.stdout.split("\n")) {
+      const [path, base64] = line.split("\t");
+      if (path in out && base64) out[path] = await keep(base64, extOf(path)).catch(() => null);
+    }
+  }
+  return out;
+}
+
+// The system's file picker, opened in the space's repo: the chosen file's path, or null. On this computer only.
+export const canBrowse = (s) => !s.machine;
+export async function browseIcon(s, ps) {
+  const root = await rootOf(null, placeOf(s, ps));
+  const types = ICON_TYPES.map((x) => `*${x}`).join(";");
+  if (windows()) {
+    // An owner kept on top, so the picker opens in front of Herdr rather than behind it.
+    const r = await exec("powershell", ["-NoProfile", "-NonInteractive", "-STA", "-Command",
+      "Add-Type -AssemblyName System.Windows.Forms; $o = New-Object System.Windows.Forms.Form -Property @{ TopMost = $true; ShowInTaskbar = $false };" +
+      ` $d = New-Object System.Windows.Forms.OpenFileDialog -Property @{ Title = 'Choose an icon'; InitialDirectory = ${quote(root.replace(/\//g, "\\"))}; Filter = ${quote(`Images|${types}`)} };` +
+      " if ($d.ShowDialog($o) -eq 'OK') { $d.FileName }"]);
+    return r.stdout.trim() || null;
+  }
+  const mac = await exec("sh", ["-c", "command -v osascript"]).catch(() => null);
+  const r = mac?.code === 0
+    ? await exec("osascript", ["-e", `POSIX path of (choose file with prompt "Choose an icon" of type {"public.image"} default location (POSIX file "${root.replace(/"/g, '\\"')}"))`])
+    : await exec("zenity", ["--file-selection", "--title=Choose an icon", `--filename=${root}/`, `--file-filter=Images | ${types.replace(/;/g, " ")}`]);
+  return r.code === 0 ? r.stdout.trim() || null : null;
+}
+
+export async function clearCustomIcon(s, ps) {
+  const { key } = await iconSetting(s, ps);
+  const { [key]: _, ...rest } = shared(KEY.customIcons) ?? {};
+  setShared(KEY.customIcons, rest);
+}
+
+
+// Shared KEY.checkouts: [machine, folder] -> { common, linked } (its repo's .git folder; a worktree's is
+// another checkout's), null when not a repo. A worktree space wears the mark of the space on its main checkout,
+// as t3-spaces nests it there. Looked up here, not read from t3-spaces: that list may not run while the inbox shows.
+const checked = new Map(); // [machine, folder] -> when this copy last looked
+function checkout(s, ps) {
+  const folder = placeOf(s, ps);
+  if (!folder) return null;
+  const on = s.machine ?? null;
+  const key = JSON.stringify([on, folder]);
+  const all = shared(KEY.checkouts) ?? {};
+  if (!checked.has(key) || Date.now() - checked.get(key) > 60000) {
+    checked.set(key, Date.now());
+    exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel"], { cwd: folder, on }).then((r) => {
+      const [common, top] = r.stdout.trim().split(/\r?\n/);
+      const found = r.code === 0 && common && top ? { common, linked: common !== `${top}/.git` } : null;
+      const now = shared(KEY.checkouts) ?? {};
+      if (JSON.stringify(now[key] ?? null) !== JSON.stringify(found)) setShared(KEY.checkouts, { ...now, [key]: found });
+    }, () => {}); // a machine away: the next look tries again
+  }
+  return all[key] ?? null;
+}
+
+// A space's color (shared KEY.tint, set from the space menu): its own, else (a worktree) its main checkout's.
+export function spaceTint(s, ps) {
+  const own = shared(KEY.tint) ?? {};
+  return s ? own[s.id] ?? own[mainSpace(s, ps).id] ?? null : null;
+}
+
+function mainSpace(s, ps) {
+  const mine = checkout(s, ps);
+  if (!mine?.linked) return s;
+  const main = spaces().find((o) => {
+    if (o.id === s.id || (o.machine ?? null) !== (s.machine ?? null)) return false;
+    const theirs = checkout(o, ps);
+    return theirs?.common === mine.common && !theirs.linked;
+  });
+  return main ?? s;
 }

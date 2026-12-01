@@ -9,6 +9,9 @@ export const KEY = {
   home: "t3-tabs.home", unsettled: "t3-tabs.unsettled", compact: "t3-tabs.compact", recent: "t3-tabs.recent",
   inboxRows: "t3-inbox.rows", agentsRows: "t3-agents.rows", actions: "t3-actions.actions", openTarget: "t3.openTarget", detailsItems: "t3-actions.detailsItems",
   markdown: "t3-files.markdown",
+  // A space's chosen project icon, its color (and the color each row shows, a worktree wearing its checkout's), and which
+  // checkouts are worktrees: kept under their first names, so choices made before these keys moved here stay.
+  customIcons: "space.customIcons", tint: "space.tint", tintShown: "space.tint.shown", checkouts: "space.checkouts",
 };
 
 // The stamp a popup's close() writes and the control that opens it reads (justClosed in focus.js): `<mod>.closed` when the mod
