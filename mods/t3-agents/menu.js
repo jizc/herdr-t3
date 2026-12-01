@@ -8,5 +8,6 @@ import { openOverlay } from "herdr";
 export function openMenu(view, kind, target, cx, mod = "t3-menu") {
   cx.stop_propagation();
   if (view) view.hot = null;
-  openOverlay({ mod, kind: "popup", width: 220, height: 260, props: { tab: kind, target } });
+  // A space's menu has the most rows: Set icon, Set color, Explorer, GitHub and the worktree actions.
+  openOverlay({ mod, kind: "popup", width: 220, height: kind === "space" ? 480 : 260, props: { tab: kind, target } });
 }

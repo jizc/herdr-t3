@@ -3,7 +3,10 @@
 
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { checking, run, props, openOverlay, closeOverlay, theme, keys, terminals, agents, spaces, panes, focused, exec, setShared, layout, settings } from "herdr";
+import { checking, run, props, openOverlay, closeOverlay, theme, keys, terminals, agents, spaces, panes, focused, exec, setShared, layout, settings, notify, window } from "herdr";
+import { iconSetting, clearCustomIcon } from "./project.js";
+import { iconInit, iconRender, ICON_DIALOG } from "./icon-dialog.js";
+import { colorInit, colorRender, COLOR_DIALOG } from "./color-dialog.js";
 import { menuKeys, scrollList, propsLit } from "./list.js";
 import { menuRow, menuRule, menuHint, MENU_ROW } from "./menu-row.js";
 import { hoverRow, subLeft } from "./submenu.js";
@@ -62,6 +65,36 @@ function paneAncestors(byAddress, byAgent) {
   };
 }
 
+// Where an agent is now: its pane's live folder, else its space's.
+function agentPlace(address) {
+  const pane = panes().find((x) => x.terminal === address);
+  const space = pane && spaces().find((s) => (s.tabs ?? []).some((c) => c.id === pane.tab));
+  return { folder: pane?.cwd || (space && place(space)) || null, machine: space?.machine ?? null, branch: pane?.branch ?? null };
+}
+
+// The system's file manager or browser, on this computer only. explorer.exe exits 1 even on success: only a failure to start matters.
+function openHere(target, what) {
+  const os = window().platform;
+  const [cmd, args] = os === "windows" ? ["explorer.exe", [target]] : os === "macos" ? ["open", [target]] : ["xdg-open", [target]];
+  exec(cmd, args).catch((e) => notify({ title: `Couldn't open ${what}`, body: e?.message ?? String(e), level: "error" }));
+}
+
+// The GitHub page for a folder: its origin remote as https, at the branch when there is one. Null off GitHub.
+async function githubUrl(folder, on, branch) {
+  const r = await exec("git", ["remote", "get-url", "origin"], { cwd: folder, on });
+  if (r.code !== 0) return null;
+  const m = r.stdout.trim().match(/github\.com[:/]([^/]+)\/([^/\s]+?)(?:\.git)?$/);
+  if (!m) return null;
+  const repo = `https://github.com/${m[1]}/${m[2]}`;
+  return branch ? `${repo}/tree/${encodeURIComponent(branch)}` : repo;
+}
+
+// Show in Explorer (a local folder) and View on GitHub, for an agent's or a space's menu.
+const placeItems = (folder, machine, github) => [
+  ...(folder && !machine ? [["Show in Explorer", "explorer", { folder }]] : []),
+  ...(github ? [["View on GitHub", "github", { url: github }]] : []),
+];
+
 const terminalPane = (address) => panes().find((p) => p.terminal === address);
 
 // New tab goes through t3-tabs, which opens it and has the Inbox bar read it as something started there (`fresh`).
@@ -71,7 +104,7 @@ const newTabKey = (sp) => sp?.active ? shortcut("t3-tabs.new") : "";
 
 // An agent's menu, wherever it's right-clicked (an Inbox card, an Agents row, the tab bar's title): what it can do now, as
 // T3's thread actions. Settle and Snooze are the Inbox's (docs/adr/0002): with Lists chosen they aren't offered.
-function agentItems(address) {
+function agentItems(address, extra = {}) {
   const all = terminals(), every = agents();
   const byAddress = new Map(all.map((k) => [k.address, k])), byAgent = new Map(every.map((a) => [a.address, a]));
   const k = byAddress.get(address), a = byAgent.get(address), above = paneAncestors(byAddress, byAgent);
@@ -100,6 +133,7 @@ function agentItems(address) {
       ["Copy address", "copy", { text: address }],
       ...(parent ? [[`Send back to ${parent.name || parent.address}`, "terminal.park", { terminal: address }]] : []),
     ],
+    (() => { const at = agentPlace(address); return placeItems(at.folder, at.machine, extra.github); })(),
     pane ? [["Close pane", "pane.close", { pane: pane.pane }]] : [],
   );
 }
@@ -111,7 +145,7 @@ const grouped = (...groups) => groups.flatMap((g, n) => g.map((it) => [it[0], it
 // An intent includes the arguments and the displayed verb: e.g. Settle and Un-settle run the same command but are not interchangeable.
 const itemId = (it) => JSON.stringify(it.slice(0, 3));
 
-function items(p, git) {
+function items(p, git, extra = {}) {
   p = p ?? {};
   const tg = p.target ?? {};
   switch (p.tab) {
@@ -159,7 +193,7 @@ function items(p, git) {
       );
     }
     case "agent":
-      return agentItems(tg.address);
+      return agentItems(tg.address, extra);
     // Its Snooze: the card's times, when each wakes on the right, then Custom (the Inbox's dialog).
     case "snooze":
       return grouped(presets(Date.now()).map((p) => [p.label, "snooze-preset", { address: tg.address, ...(p.hours ? { hours: p.hours } : { at: p.at }) }, p.when]),
@@ -171,7 +205,10 @@ function items(p, git) {
       return grouped(
         [["New tab", "tab.new", { space: tg.id }, newTabKey(s)]],
         [["Rename", "space.rename", { id: tg.id }], ...(folder ? [["Copy path", "copy", { text: folder }]] : [])],
-        git ? [["New worktree", "worktree", { space: tg.id, action: "new" }], ["Open worktree", "worktree", { space: tg.id, action: "open" }]] : [],
+        [["Set icon…", "icon", { space: tg.id }], ...(extra.chosen ? [["Reset icon", "icon.reset", { space: tg.id }]] : []), ["Set color…", "color", { space: tg.id }]],
+        placeItems(folder, s.machine, extra.github),
+        git ? [["New worktree…", "my-worktree", { space: tg.id, action: "new" }], ["Check out branch…", "my-worktree", { space: tg.id, action: "existing" }],
+          ["Review PR…", "my-worktree", { space: tg.id, action: "pr" }], ["Open worktree", "worktree", { space: tg.id, action: "open" }]] : [],
         [...(git === "linked" ? [["Remove worktree", "worktree", { space: tg.id, action: "remove" }]] : []), ["Close", "space.close", { id: tg.id }]],
       );
     }
@@ -196,6 +233,8 @@ function menuIcon(command, label, args) {
   const name = command === "copy" ? "copy" : command.startsWith("t3-tabs.settle") ? (label === "Settle" ? "check" : "undo") : command.startsWith("t3-tabs.pin:") ? "pin"
     : command.startsWith("t3-tabs.unpin:") ? "pin-off" : command === "snooze" ? "alarm-clock" : command.startsWith("t3-tabs.wake:") ? "alarm-clock-off"
     : command.startsWith("t3-tabs.unread:") ? "circle-dot"
+    : command === "icon" ? "image" : command === "icon.reset" ? "image-off" : command === "color" ? "palette" : command === "explorer" ? "folder"
+    : command === "github" ? "github" : command === "my-worktree" ? "git-branch"
     : command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command === "space.new" && args?.folder ? "folder"
     : command.endsWith(".new") ? "plus" : command === "worktree" ? (args?.action === "remove" ? "x" : "git-branch") : command.startsWith("t3-spaces.reconnect:") ? "server"
     : command === "pane.split" ? (args?.direction === "down" ? "panel-bottom" : "panel-right") : command === "pane.zoom" ? "square" : "terminal";
@@ -308,8 +347,13 @@ function spaceSwitchEntries(spaceId, now) {
 
 export default class Menu extends View {
   init(_props, cx) {
+    // Opened as the space menu's Set icon or Set color dialog.
+    if (props()?.iconFor) return iconInit(this, cx);
+    if (props()?.colorFor) return colorInit(this, cx);
     // As T3's, nothing is lit until a key or the pointer gets there.
     const p = props();
+    this.chosen = null;
+    this.github = null;
     this.at = propsLit();
     this.typed = "";
     this.typedAt = -Infinity;
@@ -329,6 +373,15 @@ export default class Menu extends View {
         const kind = await checkout(folder, space.machine).catch(() => null);
         if (kind) this.git = { folder, machine: space.machine, kind };
         cx.notify();
+        this.chosen = (await iconSetting(space, panes()).catch(() => null))?.chosen ?? null;
+        this.github = await githubUrl(folder, space.machine, space.branch).catch(() => null);
+        cx.notify();
+      });
+    const at = !checking() && p?.tab === "agent" ? agentPlace(p.target?.address) : null;
+    if (at?.folder)
+      cx.spawn(async (cx) => {
+        this.github = await githubUrl(at.folder, at.machine, at.branch).catch(() => null);
+        cx.notify();
       });
   }
 
@@ -338,12 +391,13 @@ export default class Menu extends View {
       const space = spaces().find((s) => s.id === p.target?.id);
       if (space && space.machine === this.git.machine && place(space) === this.git.folder) git = this.git.kind;
     }
-    return items(p, git);
+    return items(p, git, { chosen: this.chosen, github: this.github });
   }
 
   // For the control that opened it: a press on it that closed this mustn't reopen it (justClosed in focus.js); for the menu
   // a submenu hangs off, that its submenu went. Its own submenu goes with it.
   async close() {
+    if (props()?.iconFor || props()?.colorFor) return;
     this.clock?.cancel();
     this.emptied?.cancel();
     subLeft(this.s);
@@ -374,6 +428,12 @@ export default class Menu extends View {
     closeChain();
     if (it[1] === "worktree") openOverlay({ mod: "worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it[2] });
     // The item keeps Herdr's command, for its icon, its divider and its key; only where it goes changes.
+    else if (it[1] === "my-worktree") openOverlay({ mod: "my-worktree", kind: "dialog", width: 560, height: 520, props: it[2] });
+    else if (it[1] === "icon") openOverlay({ mod: "t3-menu", kind: "dialog", ...ICON_DIALOG, props: { iconFor: it[2].space } });
+    else if (it[1] === "color") openOverlay({ mod: "t3-menu", kind: "dialog", ...COLOR_DIALOG, props: { colorFor: it[2].space } });
+    else if (it[1] === "icon.reset") { const s = spaces().find((x) => x.id === it[2].space); if (s) clearCustomIcon(s, panes()).catch(() => {}); }
+    else if (it[1] === "explorer") openHere(it[2].folder.replace(/\//g, window().platform === "windows" ? "\\" : "/"), "folder");
+    else if (it[1] === "github") openHere(it[2].url, "browser");
     else if (it[1] === "tab.close") run(`t3-tabs.close-tab:${it[2].id}`);
     else if (it[1] === "pane.close") run(`t3-tabs.close-pane:${it[2].pane}`);
     else if (it[1] === "copy") cx.write_to_clipboard(it[2].text);
@@ -514,6 +574,8 @@ export default class Menu extends View {
   }
 
   render(cx) {
+    if (props()?.iconFor) return iconRender(this, cx);
+    if (props()?.colorFor) return colorRender(this);
     const t = theme(), p = props() ?? {};
     if (p.tab === "space-switch") return this.spaceSwitchView(t, p, cx);
     const list = this.liveItems(p), ids = list.map(itemId), bound = keys();
