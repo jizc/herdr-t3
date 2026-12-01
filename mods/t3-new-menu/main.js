@@ -1,7 +1,7 @@
 // New: open a tab in a live space, reopen a bookmarked project, or start a space on a chosen machine.
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
-import { checking, exec, notify, theme, spaces, panes, machines, settings, run, closeOverlay, props, home, window, shared, setShared } from "herdr";
+import { checking, exec, notify, theme, spaces, panes, machines, settings, run, closeOverlay, openOverlay, focused, props, home, window, shared, setShared } from "herdr";
 import { projectMark, placeOf } from "./project.js";
 import { dormantProjects, forgetProject } from "./projects.js";
 import { newSpacePlan } from "./new-space.js";
@@ -175,6 +175,14 @@ export default class NewMenu extends View {
     cx.notify();
   }
 
+  // The active space's repo, in the my-worktree dialog.
+  worktree(action) {
+    const space = spaces().find(s => s.active);
+    if (!space) return;
+    closeOverlay(props().overlay);
+    openOverlay({ mod: "my-worktree", kind: "dialog", width: 560, height: 520, props: { space: space.id, folder: focused()?.cwd, action } });
+  }
+
   showMachines(on, cx) {
     this.picking = on;
     this.at = 0;
@@ -287,8 +295,8 @@ export default class NewMenu extends View {
     const heading = this.picking ? "Machines" : liveCount === 0 && dormantCount > 0 ? "Projects" : "Spaces";
     // ⌘N doesn't ask: it only names what this button does when there's nothing to ask.
     const newKey = plan.ask ? "" : keyOf("space.new");
+    // Navigate's hint makes room for the worktree buttons.
     const hints = [
-      ["↑ ↓", "Navigate"],
       ["Enter", this.picking ? "New space" : "New tab"],
       ...(hasProjects ? [[window()?.platform === "macos" ? "⌃D" : "Ctrl+D", "Remove"]] : []),
       ["Esc", "Close"],
@@ -317,9 +325,15 @@ export default class NewMenu extends View {
         .when(items.length === 0, el => el.child(div().py(40).text_center().text_color(t.dim).child(this.picking ? "No matching machines." : "No matching spaces."))))
       .child(paletteFooter(t, hints, this.picking
         ? stop(this, t, "new-back", footAction(t, "new-back", "Back to spaces").on_click((_e, cx) => this.showMachines(false, cx)).child("← Spaces"), 8)
-        : stop(this, t, "space-new", footAction(t, "space-new", "New space").on_click((_e, cx) => plan.ask ? this.showMachines(true, cx) : this.choose(plan.candidates[0], cx))
+        : h_flex().gap(4).items_center()
+          .when(Boolean(spaces().find(s => s.active)), el => el
+            .child(stop(this, t, "worktree-new", footAction(t, "worktree-new", "New worktree").on_click(() => this.worktree("new"))
+              .child(svg("mods/t3-new-menu/icons/git-branch.svg").size(14).text_color(t.muted)).child("Worktree"), 8))
+            .child(stop(this, t, "worktree-pr", footAction(t, "worktree-pr", "Review PR").on_click(() => this.worktree("pr"))
+              .child(svg("mods/t3-new-menu/icons/git-branch.svg").size(14).text_color(t.muted)).child("Review PR"), 8)))
+          .child(stop(this, t, "space-new", footAction(t, "space-new", "New space").on_click((_e, cx) => plan.ask ? this.showMachines(true, cx) : this.choose(plan.candidates[0], cx))
           .child(svg("mods/t3-new-menu/icons/folder-plus.svg").size(14).text_color(t.muted))
           .child("New space")
-          .when(Boolean(newKey), row => row.child(keycap(t, newKey))), 8))));
+          .when(Boolean(newKey), row => row.child(keycap(t, newKey))), 8)))));
   }
 }
