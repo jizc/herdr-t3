@@ -105,7 +105,9 @@ export function repoFacts({ exec, watchFolder, cx }) {
       // No optional locks: a status that touched the index would wake the watch again.
       // Writes nothing under .git (index lock, fsmonitor cookie): watch() would wake on it.
       // The C locale: in another, git's "not a git repository" below is translated.
-      const r = await exec("env", ["LC_ALL=C", "git", "--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v2", "--branch", "--untracked-files=no"], { cwd, on });
+      // Windows has no env program: there git runs in the person's own language.
+      const status = ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v2", "--branch", "--untracked-files=no"];
+      const r = !on && /^[a-z]:/i.test(cwd) ? await exec(status[0], status.slice(1), { cwd, on }) : await exec("env", ["LC_ALL=C", ...status], { cwd, on });
       if (!wanted()) return;
       unsure.delete(key); // Only now: until it answers, what it couldn't say stays unsaid.
       if (r.code !== 0) {
