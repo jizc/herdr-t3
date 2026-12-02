@@ -1582,7 +1582,7 @@ async function checkInbox() {
   assert.deepEqual([endKeys(), keysOf(win, "window-end")], [["tip-tab-new"], toggleLast]);
   f.scopes.get("t3-tabs").window = () => ({ platform: "macos", buttons: false });
   f.slots["sidebar-lists"] = { id: "sidebar-lists", active: "inbox" };
-  assert.deepEqual([endKeys(), keysOf(win, "window-end")], [[], ["tip-panel-toggle"]], "closed panel keeps one toggle with Inbox; a Mac's window has its own buttons");
+  assert.deepEqual([endKeys(), keysOf(win, "window-end")], [["tip-tab-new"], ["tip-panel-toggle"]], "closed panel keeps one toggle and New tab with Inbox; a Mac's window has its own buttons");
   delete f.slots.review;
   delete f.slots["sidebar-lists"]; f.scopes.get("t3-tabs").window = () => ({ platform: "windows", buttons: true });
   delete f.slots.panel; delete f.slots.review;
@@ -2621,7 +2621,7 @@ async function checkInbox() {
     fire(spaceCrumb(), "on_hover", true, cx); wait();
     assert.deepEqual([strings(crumbCard("crumb-space")), find(view.render(cx), "details-crumb-space").style.left], [["project 0"], 11], "cut space name shows full label past its icon");
     fire(spaceCrumb(), "on_hover", false, cx); wait();
-    assert.equal(find(f.load("t3-tabs", { part: "end" }).render(cx), "tab-new"), null, "Inbox still has no + beside it");
+    assert.ok(find(f.load("t3-tabs", { part: "end" }).render(cx), "tab-new"), "Inbox has a + beside it too");
     root = at("mine", "p-C");
     assert.deepEqual([Boolean(find(root, "peer-C")), find(root, "peer-A")], [true, null], "the other one focused: the title is it");
     root = at("mine", "p-git");
