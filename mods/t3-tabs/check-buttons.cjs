@@ -59,7 +59,7 @@ for (const id of ["minimize", "maximize", "close-window"]) {
   const caption = el.style.w === 46;
   assert.equal(el.style.h, caption ? 40 : 28); assert.equal(el.style.w, caption ? 46 : 28); assert.equal(el.items[0].style.size, 16);
 }
-// Lists' + is the New tab its label's key is: the one command, so the breadcrumb reads the same after either (navigation.js `fresh`).
+// The + is the New tab its label's key is: the one command, so the breadcrumb reads the same after either (navigation.js `fresh`).
 assert.deepEqual(calls.splice(0), [["t3-tabs.new", undefined], ["panel"], ["window.minimize", undefined], ["window.maximize", undefined], ["window.close", undefined]]);
 panelOpen = true;
 assert.equal(find(tabs.render(), "close-window"), null, "platform buttons move to the panel head");
@@ -70,11 +70,11 @@ panelOpen = false;
   const view = load(__dirname);
   const drawn = (props) => { part = props; for (const k in reads) reads[k] = 0; view.render(); return { ...reads }; };
   assert.deepEqual(drawn({}), { layout: 1, panel: 0, home: 0 }, "the strip: the layout once, nothing of the panel or Home");
-  assert.deepEqual(drawn({ part: "end" }), { layout: 1, panel: 0, home: 1 }, "Lists' +");
+  assert.deepEqual(drawn({ part: "end" }), { layout: 0, panel: 0, home: 1 }, "the + reads only Home: it shows with Lists and the Inbox alike");
   assert.deepEqual(drawn({ part: "window" }), { layout: 0, panel: 1, home: 1 }, "the panel's toggle and the window's buttons");
 }
 
-// On a Mac only the closed panel's toggle, then the layout's 12, follow Details: Lists' + never pushes it (「规则」R1).
+// On a Mac only the closed panel's toggle, then the layout's 12, follow Details: the + never pushes it (「规则」R1).
 {
   const row = JSON.parse(fs.readFileSync(path.join(__dirname, "../../layouts/herdr-t3.json"), "utf8"));
   const walk = n => n?.id === "tabs-row" ? n : (n?.children ?? []).map(walk).find(Boolean);
@@ -86,10 +86,10 @@ panelOpen = false;
     const view = load(__dirname), ids = list => list.flatMap(b => b.content ? (part = b.content.props, drawn.filter(id => find(view.render(), id))) : []);
     const before = ids(blocks.slice(0, at)), after = ids(blocks.slice(at + 1)), state = `${mode}, panel ${open ? "open" : "closed"}`;
     assert.deepEqual(after, open ? [] : ["panel-toggle"], `only the closed panel's toggle follows Details (${state})`);
-    // 4 from Details to the closed panel's toggle, and from Lists' + to Details (P3).
+    // 4 from Details to the closed panel's toggle, and from the + to Details (P3).
     const lead = (part = { part: "window" }, find(view.render(), "window-end").style.pl ?? 0), trail = (part = { part: "end" }, find(view.render(), "tabs-end").style.pr ?? 0);
-    assert.deepEqual([lead, trail], [open ? 0 : 4, mode === "lists" ? 4 : 0], `4 beside Details (${state})`);
-    assert.deepEqual(before, mode === "lists" ? ["tab-new"] : [], `Lists' + comes before Details (${state})`);
+    assert.deepEqual([lead, trail], [open ? 0 : 4, 4], `4 beside Details (${state})`);
+    assert.deepEqual(before, ["tab-new"], `the + comes before Details, with Lists and the Inbox alike (${state})`);
   }
   env.window = wasWindow; env.sidebarParts = wasParts; panelOpen = false; part = { part: "window" };
 }

@@ -380,7 +380,7 @@ export default class Tabs extends View {
       drawButton(t, id, { icon, label, size: "sm", surface: "chrome", hot: this.hot === id })
         .on_hover(glow(this, id)).on_mouse_down("left", stopPress).on_click(action)
         .when(Boolean(glyph), el => el.child(glyph)), radiusOf("sm")), { action: key, below: true });
-    // The work header's end: Lists' terminal + before Details (t3-actions' block), so it never moves Details; after Details the panel's
+    // The work header's end: the terminal + before Details (t3-actions' block), so it never moves Details; after Details the panel's
     // toggle while no panel head owns it, then the window's buttons. tabs-end-inset keeps the toggle where the open panel's head puts
     // it (t3-tokens「规则」P3, R1). At Home neither: its row folds (fitRow); ⌥⌘B still opens the panel there.
     // Windows' own caption buttons: 46 screen px wide and native glyphs whatever the app's zoom; Close turns red (#c42b1c)
@@ -401,8 +401,8 @@ export default class Tabs extends View {
       .child(button("maximize", undefined, w.maximized ? "Restore" : "Maximize", () => run("window.maximize"), undefined, "□"))
       .child(button("close-window", "mods/t3-tabs/icons/x.svg", "Close window", () => run("window.close")));
     if (part === "end") {
-      // With the Inbox, the breadcrumb's space is the way to a new tab.
-      const newTabShown = !this.navigation.atHome && !inboxShown();
+      // Shown with the Inbox too, not only with Lists: the breadcrumb's space alone is too hidden a way to a new tab.
+      const newTabShown = !this.navigation.atHome;
       return focusRoot(this, h_flex().size_full().items_center().justify_end().bg(t.chrome)
         .child(h_flex().id("tabs-end").flex_none().items_center().when(newTabShown, el => el.pr(GROUP_GAP)).on_size_change((size) => this.fit(size))
           // One size with the panel toggle beside it (「规则」R2).
