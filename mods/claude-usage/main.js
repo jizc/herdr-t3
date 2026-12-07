@@ -147,16 +147,18 @@ export default class ClaudeUsage extends View {
       this.height = height;
       cx.spawn(async () => { run("layout.resize", { id: "claude-usage", px: height }); });
     }
-    // Name and percentage (what you glance at), the bar, then when it frees up. Amber from 70%, red from 90%.
+    // Name and percentage (what you glance at), the bar, then when it frees up. Amber when ahead of pace (from 70% when
+    // there's no pace to go by), red from 90% whatever the pace.
     // The weekly bar leads with each model's share of it, in the accent color, named on the line under it.
     const bar = (w, key) => {
-      const color = w.used >= 90 ? t.blocked : w.used >= 70 ? t.working : t.muted;
+      // Pace: a tick where even spending would be by now, and a word beside the percentage; ahead of it is amber.
+      const p = pace(w);
+      const ahead = p ? p.word === "ahead of pace" : w.used >= 70;
+      const color = w.used >= 90 ? t.blocked : ahead ? t.working : t.muted;
       const parts = (w.parts ?? []).map((p) => ({ ...p, used: Math.min(p.used, w.used) }));
       const rest = Math.max(0, w.used - parts.reduce((n, p) => n + p.used, 0));
       const segments = [...parts.map((p) => ({ used: p.used, color: t.accent })), { used: rest, color }].filter((s) => s.used > 0);
       const fill = segments.length ? segments : [{ used: 2, color }];
-      // Pace: a tick where even spending would be by now, and a word beside the percentage; ahead of it is amber.
-      const p = pace(w);
       // Hovered, a card as the Inbox's beside the sidebar: what's left, the pace, when it resets.
       const up = this.details === key || this.detailsOut === key;
       const icon = (name, color = t.muted) => svg(`mods/claude-usage/icons/${name}.svg`).size(12).flex_none().text_color(color);
@@ -181,7 +183,7 @@ export default class ClaudeUsage extends View {
           .child(div().text_color(t.muted).child(w.label))
           .child(h_flex().gap(6).items_center()
             .when(Boolean(p), (el) => el.child(div().text_size(10.5).text_color(p.word === "ahead of pace" ? t.working : t.dim).child(p.word)))
-            .child(div().font_medium().text_color(w.used >= 70 ? color : t.foreground).child(`${Math.round(w.used)}%`))))
+            .child(div().font_medium().text_color(color === t.muted ? t.foreground : color).child(`${Math.round(w.used)}%`))))
         .child(h_flex().relative().h(5).w_full().rounded(3).bg(t.raised)
           .children(fill.map((s, i) => div().h(5).bg(s.color).w(`${s.used}%`)
             .when(i === 0, (el) => el.rounded_l(3)).when(i === fill.length - 1, (el) => el.rounded_r(3))))
