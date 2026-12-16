@@ -4,6 +4,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle } from "gpui-base";
+import * as fs from "fs/promises";
 import { alpha } from "./color.js";
 import { run, props, closeOverlay, theme, spaces, panes, focused, exec, home, appHome, readTextFile, shared, setShared } from "herdr";
 
@@ -232,20 +233,23 @@ export default class MyWorktree extends View {
   }
 
   async loadAvatars(cx) {
-    let fetched;
-    try { fetched = JSON.parse(localStorage.getItem(AVATARS_FETCHED) ?? "{}") ?? {}; } catch { fetched = {}; }
     const names = [...new Set(this.prs.map((pr) => avatarName(pr.author)).filter(Boolean))];
-    const stale = names.filter((n) => !(Date.now() - (fetched[n] ?? 0) < AVATAR_MAX_AGE));
-    for (const n of names) if (!stale.includes(n)) this.avatars.add(n);
-    if (!stale.length) return cx.notify();
+    // A picture on disk shows at once, even one due a refetch: people rarely change theirs.
+    await Promise.all(names.map(async (n) => { if (await fs.exists(`${appHome()}/${avatarPath(n)}`).catch(() => false)) this.avatars.add(n); }));
+    cx.notify();
+    // Shared, not localStorage: Herdr keeps a localStorage per mod and props, and each space opens this with its own props.
+    const fetched = shared(AVATARS_FETCHED) ?? {};
+    const stale = names.filter((n) => !this.avatars.has(n) || !(Date.now() - (fetched[n] ?? 0) < AVATAR_MAX_AGE));
+    if (!stale.length) return;
+    const got = {};
     // curl runs here, not on the space's machine: the pictures belong to this app home.
     await Promise.all(stale.map(async (n) => {
       const r = await exec("curl", ["-gsfL", "--max-time", "15", "--create-dirs", "-o", `${appHome()}/${avatarPath(n)}`, `https://avatars.githubusercontent.com/${n}?s=40`], { timeout: 20_000 }).catch(() => null);
       if (r?.code !== 0) return;
-      fetched[n] = Date.now();
+      got[n] = Date.now();
       this.avatars.add(n);
     }));
-    localStorage.setItem(AVATARS_FETCHED, JSON.stringify(fetched));
+    if (Object.keys(got).length) setShared(AVATARS_FETCHED, { ...(shared(AVATARS_FETCHED) ?? {}), ...got });
     cx.notify();
   }
 
