@@ -2,7 +2,7 @@
 // Props: { space?, folder?, machine?, action?: "new" | "pr", tab?, argv? }. Opened bare (mod.open), it uses the active space.
 // Built from Herdr's shipped `worktree` mod; Open and Remove worktree still use that one.
 
-import { View, div, svg } from "gpui-kit";
+import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, Scrollbar, ScrollHandle } from "gpui-base";
 import { alpha } from "./color.js";
 import { run, props, closeOverlay, theme, spaces, panes, focused, exec, home, appHome, readTextFile, shared, setShared } from "herdr";
@@ -11,6 +11,14 @@ import { run, props, closeOverlay, theme, spaces, panes, focused, exec, home, ap
 const BASES = "my-worktree.bases";
 const ROW = 28;
 const PR_ROW = 48;
+// PR authors' GitHub pictures, kept in the app home because image paths resolve there; refetched after a week.
+const AVATARS = "cache/my-worktree-avatars";
+const AVATARS_FETCHED = "my-worktree.avatars";
+const AVATAR_MAX_AGE = 7 * 86_400_000;
+const AVATAR = 16;
+// gh names an app author app/<slug>; GitHub serves its picture as <slug>[bot].
+const avatarName = (author) => author?.is_bot ? `${author.login.replace(/^app\//, "")}[bot]` : author?.login;
+const avatarPath = (name) => `${AVATARS}/${name.replace(/[^A-Za-z0-9-]/g, "_")}.png`;
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s, all = panes()) {
@@ -116,6 +124,7 @@ export default class MyWorktree extends View {
     this.baseFilter = "";
     this.baseAt = 0;
     this.prs = undefined; // undefined: loading, null: failed
+    this.avatars = new Set(); // author names whose picture is on disk
     this.prFilter = "";
     this.prAt = 0;
     this.exFilter = "";
@@ -219,6 +228,31 @@ export default class MyWorktree extends View {
     } catch (error) { this.prs = null; this.prError = `Couldn't run gh: ${error}`; }
     this.prAt = 0;
     cx.notify();
+    if (Array.isArray(this.prs)) await this.loadAvatars(cx);
+  }
+
+  async loadAvatars(cx) {
+    let fetched;
+    try { fetched = JSON.parse(localStorage.getItem(AVATARS_FETCHED) ?? "{}") ?? {}; } catch { fetched = {}; }
+    const names = [...new Set(this.prs.map((pr) => avatarName(pr.author)).filter(Boolean))];
+    const stale = names.filter((n) => !(Date.now() - (fetched[n] ?? 0) < AVATAR_MAX_AGE));
+    for (const n of names) if (!stale.includes(n)) this.avatars.add(n);
+    if (!stale.length) return cx.notify();
+    // curl runs here, not on the space's machine: the pictures belong to this app home.
+    await Promise.all(stale.map(async (n) => {
+      const r = await exec("curl", ["-gsfL", "--max-time", "15", "--create-dirs", "-o", `${appHome()}/${avatarPath(n)}`, `https://avatars.githubusercontent.com/${n}?s=40`], { timeout: 20_000 }).catch(() => null);
+      if (r?.code !== 0) return;
+      fetched[n] = Date.now();
+      this.avatars.add(n);
+    }));
+    localStorage.setItem(AVATARS_FETCHED, JSON.stringify(fetched));
+    cx.notify();
+  }
+
+  avatar(author, t) {
+    const name = avatarName(author);
+    return this.avatars.has(name) ? image(avatarPath(name)).size(AVATAR).flex_none().rounded_full()
+      : div().size(AVATAR).flex_none().rounded_full().bg(t.hover);
   }
 
   setMode(mode, cx) {
@@ -542,8 +576,10 @@ export default class MyWorktree extends View {
           .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(pr.title))
           .when(Boolean(pr.isDraft), (el) => el.child(this.tag("draft", t.muted, t)))
           .when(Boolean(there), (el) => el.child(this.tag("checked out", t.accent, t))))
-        .child(div().truncate().text_size(11.5).text_color(t.dim)
-          .child(`${pr.author?.login ?? "?"} · ${pr.headRefName}${pr.isCrossRepository ? " (fork)" : ""} · ${ago(Date.parse(pr.updatedAt) / 1000)}`));
+        .child(h_flex().gap(6).items_center().min_w(0)
+          .child(this.avatar(pr.author, t))
+          .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim)
+            .child(`${pr.author?.login ?? "?"} · ${pr.headRefName}${pr.isCrossRepository ? " (fork)" : ""} · ${ago(Date.parse(pr.updatedAt) / 1000)}`)));
     };
     return el
       .child(h_flex().gap(8).items_center()
