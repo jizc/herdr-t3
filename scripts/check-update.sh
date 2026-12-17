@@ -51,6 +51,8 @@ jq --argjson review "$review" '.theme = "win98" | (.. | objects | .focus? | obje
   | (.. | objects | select(.id? == "tabs-row") | .children) |= (. + [$review])' "$src/layouts/herdr-t3.json" > "$layout"
 chmod 644 "$layout"
 mode() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
+# What the file system kept: NTFS under Git Bash reads chmod 640 back as 644.
+keys_mode=$(mode "$app/keys.json") layout_mode=$(mode "$layout")
 
 # Stops first: the mods stay as they were.
 # A mod the layout names that's neither here nor in the app: Herdr would start on its own layout instead.
@@ -113,7 +115,7 @@ mv "$app/settings.json" "$tmp/settings.kept"
 update >/dev/null
 is '.' "$app/settings.json" '{"layouts":{"herdr-t3":{"after_away":"next","home":"asciicn-wallpaper"}}}'
 mv "$tmp/settings.kept" "$app/settings.json"
-if [ "$(mode "$layout")" != 644 ] || [ "$(mode "$app/keys.json")" != 640 ]; then
+if [ "$(mode "$layout")" != "$layout_mode" ] || [ "$(mode "$app/keys.json")" != "$keys_mode" ]; then
   echo 'FAIL check-update: update changed layout or keys permissions'
   fail=1
 fi
