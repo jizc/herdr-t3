@@ -45,7 +45,7 @@ export default class Spaces extends View {
         }
       }
     });
-    this.repos = repoFacts({ exec, watchFolder, cx });
+    this.repos = repoFacts({ exec, watchFolder, cx, known: readLocal("repos.known", {}), remember: (facts) => localStorage.setItem("repos.known", JSON.stringify(facts)) });
     // Spaces made while this runs wait (at most a moment) for their git, so a
     // worktree appears under its repo instead of jumping there.
     this.shown = new Set(spaces().map((s) => s.id));

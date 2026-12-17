@@ -10,7 +10,7 @@ const status = ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "
 const space = (id, folder, machine = null) => ({ id, folder, machine, tabs: [{ id: `b-${id}` }] });
 
 // The same Herdr operations as the sidebar fake, with a clock and waits the test controls.
-function fixture(spaces = [space("s0", "/work/s0"), space("s1", "/work/p1"), space("s2", "/work/s2", "vps")]) {
+function fixture(spaces = [space("s0", "/work/s0"), space("s1", "/work/p1"), space("s2", "/work/s2", "vps")], extra = {}) {
   const snapshot = { spaces, panes: [], machines: [{ name: null, layout: "ready" }, { name: "vps", layout: "ready" }], active: false, visible: true, folded: new Set() };
   const commands = [], watches = [], errors = [];
   let now = 1000000, answer = (_cmd, args, { cwd }) => {
@@ -19,6 +19,7 @@ function fixture(spaces = [space("s0", "/work/s0"), space("s1", "/work/p1"), spa
   };
   const cx = { notify() {}, spawn(fn) { fn(cx).catch(e => errors.push(e)); } };
   const adapter = {
+    ...extra,
     cx,
     exec: (cmd, args, options) => { commands.push([cmd, [...args], { ...options }]); return Promise.resolve().then(() => answer(cmd, args, options)); },
     watchFolder(dir) {
@@ -81,7 +82,7 @@ async function check() {
     assert.equal(f.watches.length, 1, "reopening after an abandoned first read probes and watches again");
   }
   {
-    // One queue per machine; a place is asked only once while waiting.
+    // Places on this machine side by side, another machine's one at a time; a place is asked only once while waiting.
     const f = fixture(), [s0, s1, s2] = f.snapshot.spaces;
     f.snapshot.spaces.unshift(f.snapshot.spaces.pop());
     let open, back;
@@ -94,7 +95,7 @@ async function check() {
       return { code: 0, stderr: "", stdout: args.includes("status") ? "# branch.head x\n" : `${top}\n${top}/.git\n` };
     });
     for (let i = 0; i < 3; i++) { f.update(); await f.flush(); }
-    assert.deepEqual(f.looks(), [["vps", "/work/s2"], [null, "/work/s0"]], "the next local place waits for its queue; polls cannot duplicate a read");
+    assert.deepEqual(f.looks(), [["vps", "/work/s2"], [null, "/work/s0"], [null, "/work/p1"]], "local places don't wait for each other; polls cannot duplicate a read");
     assert.deepEqual(f.fact(s1), { git: null, answered: false }, "still asking");
     open();
     await f.flush();
@@ -326,6 +327,45 @@ async function check() {
     assert.deepEqual(f.looks(), [[null, "/work/s"]], "marked unsure, it retries on fallback");
     assert.equal(f.fact(s).git.repo, '[null,"/work/s/.git"]');
     assert.deepEqual(f.watches.map(w => w.dir), ["/work/s/.git"]);
+  }
+  {
+    // Local places beyond four wait for a free look.
+    const list = Array.from({ length: 6 }, (_, i) => space(`s${i}`, `/work/s${i}`)), f = fixture(list);
+    let open;
+    const hold = new Promise(resolve => { open = resolve; });
+    f.answer(async (_cmd, args, { cwd }) => {
+      await hold;
+      return { code: 0, stderr: "", stdout: args.includes("status") ? "# branch.head x\n" : `${cwd}\n${cwd}/.git\n` };
+    });
+    f.update(); await f.flush();
+    assert.equal(f.looks().length, 4, "four local looks at once");
+    open(); await f.flush();
+    assert.equal(f.looks().length, 6, "the rest follow");
+    assert.ok(list.every(s => f.fact(s).answered));
+  }
+  {
+    // What a place last answered outlives the view: a new one shows it at once, until git answers again.
+    let kept = {};
+    const remember = (facts) => { kept = plain(facts); };
+    const main = space("main", "/work/main"), linked = space("linked", "/work/linked"), f = fixture([main, linked], { remember });
+    f.answer((_cmd, args, { cwd }) => ({ code: 0, stderr: "", stdout: args.includes("status") ? "# branch.head feature\n" : `${cwd}\n/work/main/.git\n` }));
+    f.update(); await f.flush();
+    const facts = [f.fact(main).git, f.fact(linked).git];
+    assert.equal(facts[1].linked, true);
+    assert.deepEqual(Object.keys(kept).sort(), ['[null,"/work/linked"]', '[null,"/work/main"]']);
+    const g = fixture([main, linked], { known: kept, remember });
+    const finish = {};
+    g.answer((_cmd, _args, { cwd }) => new Promise(resolve => { finish[cwd] = resolve; }));
+    assert.deepEqual([g.fact(main), g.fact(linked)], facts.map(git => ({ git, answered: false })), "a new view nests worktrees before git answers");
+    g.update(); await g.flush();
+    assert.deepEqual(g.looks().length, 2, "and still asks git");
+    finish["/work/main"]({ code: 128, stdout: "", stderr: "fatal: not a git repository" });
+    await g.flush();
+    assert.deepEqual(g.fact(main), { git: null, answered: true }, "a confirmed no replaces the remembered fact");
+    assert.ok(!('[null,"/work/main"]' in kept), "and forgets it");
+    const h = fixture([space("other", "/work/other")], { known: kept, remember });
+    h.update(); await h.flush();
+    assert.deepEqual(Object.keys(kept), ['[null,"/work/other"]'], "places no space is in are forgotten");
   }
   console.log("ok: repository facts, per-machine queues, trusted results, retries, local watches and fallback.");
 }

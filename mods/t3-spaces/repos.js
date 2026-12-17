@@ -7,14 +7,20 @@ const base = (path) => path.replace(/\/+$/, "").split("/").pop();
 // for this often, in repos the list shows, while the window is in front.
 const FALLBACK = 60000;
 
-// One instance per Spaces view; exec, watchFolder and cx are its Herdr adapter.
-export function repoFacts({ exec, watchFolder, cx }) {
+// Looks at once on this machine; another machine gets one at a time, each look there a process over ssh.
+const LOOKS = 4;
+
+// One instance per Spaces view; exec, watchFolder and cx are its Herdr adapter. `known`: what `remember` was last given, so a
+// new view nests worktrees before git answers (each git look takes a few hundred ms on Windows).
+export function repoFacts({ exec, watchFolder, cx, known = {}, remember = (_facts) => {} }) {
+  const kept = { ...known }; // where() -> its last fact, for places spaces are in; no entry: not a repo or never answered
+  let keptText = JSON.stringify(kept);
   const git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
   const lastGit = {}; // space -> its git where it last had an answer; kept for one that's gone, as its machine may bring it back
   const checked = {}; // where() -> when it was last looked at
   const unsure = new Set(); // where()s git couldn't answer for (a machine away)
   const pending = new Set(); // where()s to look at next
-  const refreshing = new Set(); // machines being looked at
+  const refreshing = new Map(); // machine -> looks running there
   let busy = {}; // pane -> an agent working or a program in front of its shell
   const ready = {}; // machine -> its layout was readable at the last look
   let at = {}; // space -> its where() at the last look
@@ -77,23 +83,35 @@ export function repoFacts({ exec, watchFolder, cx }) {
     return [key, ...(repo ? [...keys].filter((k) => git[k]?.repo === repo) : [])];
   }
 
-  // One look at a time on each machine, so one that hangs holds up only its own places; each place once however often it was asked for meanwhile.
+  // Each machine's own looks, so one that hangs holds up only its own places; each place once however often it was asked for meanwhile.
   function refreshGit(keys, cx) {
     if (closed) return;
     const now = Date.now(), machineOf = (k) => JSON.parse(k)[0];
     for (const k of keys) { pending.add(k); checked[k] = now; }
     for (const on of new Set([...pending].map(machineOf))) {
-      if (refreshing.has(on)) continue;
-      refreshing.add(on);
-      cx.spawn(async (cx) => {
-        for (let key; (key = [...pending].find((k) => machineOf(k) === on));) {
-          pending.delete(key);
-          await check(key, cx);
-        }
-        refreshing.delete(on);
-        cx.notify();
-      });
+      const waiting = [...pending].filter((k) => machineOf(k) === on).length;
+      const limit = Math.min(on ? 1 : LOOKS, (refreshing.get(on) ?? 0) + waiting);
+      while ((refreshing.get(on) ?? 0) < limit) {
+        refreshing.set(on, (refreshing.get(on) ?? 0) + 1);
+        cx.spawn(async (cx) => {
+          for (let key; (key = [...pending].find((k) => machineOf(k) === on));) {
+            pending.delete(key);
+            await check(key, cx);
+          }
+          refreshing.set(on, refreshing.get(on) - 1);
+          cx.notify();
+        });
+      }
     }
+  }
+
+  // Only places spaces are in now are kept, and only a change is written.
+  function keep(key, info) {
+    if (info) kept[key] = info; else delete kept[key];
+    const places = new Set(Object.values(at));
+    for (const k of Object.keys(kept)) if (!places.has(k)) delete kept[k];
+    const text = JSON.stringify(kept);
+    if (text !== keptText) { keptText = text; remember(kept); }
   }
 
   // One place's git: branch, ahead/behind, its repo.
@@ -113,6 +131,7 @@ export function repoFacts({ exec, watchFolder, cx }) {
       if (r.code !== 0) {
         // Only git's own "no" is remembered as no repo; anything else is asked again.
         if (!/not a git repository/i.test(r.stderr)) unsure.add(key);
+        else keep(key, null);
         git[key] = null;
         return;
       }
@@ -137,6 +156,7 @@ export function repoFacts({ exec, watchFolder, cx }) {
         }
       }
       git[key] = info;
+      keep(key, info);
       if (!on) watch(repo, cx);
     } catch {
       if (!wanted()) return;
@@ -173,7 +193,7 @@ export function repoFacts({ exec, watchFolder, cx }) {
       const k = where(space, panes);
       // An unanswered place (a cd just now) keeps the last trusted fact, so a frame cannot scatter its worktrees.
       if (git[k] || (k in git && !unsure.has(k))) lastGit[space.id] = git[k];
-      return { git: lastGit[space.id] ?? null, answered: k in git };
+      return { git: lastGit[space.id] ?? kept[k] ?? null, answered: k in git };
     },
     close() {
       closed = true;
