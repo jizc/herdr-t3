@@ -206,6 +206,12 @@ jq --argjson review "$review" '
 ' "$layout" > "$nested/layouts/herdr-t3.json"
 reject_preflight "$nested" absent-popover 'missing nested popover'
 
+# The cases below pause an update at its first rsync. Without rsync (Git Bash on Windows) update.sh copies another way.
+if ! command -v rsync >/dev/null; then
+  echo "SKIP check-update: no rsync here, so the concurrent-update cases didn't run"
+  exit "$fail"
+fi
+
 # Pause the first update at its first copy while testing a competing one and an independent home.
 held="$tmp/overlap-home"
 other="$tmp/other-home"
