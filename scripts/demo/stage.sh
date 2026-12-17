@@ -113,9 +113,19 @@ layout() {
     "$src/layouts/herdr-t3.json" > "$A/layouts/herdr-t3.json"
 }
 
+# A mod's folder into the fresh demo, but for the files `herdr-app check` generates. Without rsync (Git Bash on Windows), cp.
+copy_mod() {
+  if command -v rsync >/dev/null; then rsync -a --exclude gpui-kit.d.ts --exclude jsconfig.json "$1" "$2"; return; fi
+  mkdir -p "$2"
+  for f in "$1"* "$1".[!.]*; do
+    [ -e "$f" ] || continue
+    case ${f##*/} in gpui-kit.d.ts|jsconfig.json) continue ;; esac
+    cp -R "$f" "$2"
+  done
+}
+
 install_app() {
-  gen="--exclude gpui-kit.d.ts --exclude jsconfig.json"
-  for d in "$src"/mods/t3-*/ "$src"/extras/mods/*/ "$src"/scripts/demo/mods/*/; do rsync -a $gen "$d" "$A/mods/$(basename "$d")/"; done
+  for d in "$src"/mods/t3-*/ "$src"/extras/mods/*/ "$src"/scripts/demo/mods/*/; do copy_mod "$d" "$A/mods/$(basename "$d")/"; done
   cp "$src/shared/store.js" "$A/mods/demo-stage/"
   layout
   cp "$src/layouts/herdr-t3.svg" "$A/layouts/"; cp "$src"/extras/themes/*.json "$A/themes/"; cp "$src/keys.json" "$A/"
