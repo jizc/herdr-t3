@@ -206,7 +206,8 @@ const launch = (scope, input) => scope.launch({ source: scope.reviewLocation(), 
     watcher.watchReview(view, wcx);
     tick(wcx); await new Promise(setImmediate);
     const [key] = view.reviewAt.keys(), readAt = view.reviewAt.get(key);
-    assert.equal(view.reviews.get(key)?.root, tmp);
+    // Git for Windows names the top level with forward slashes.
+    assert.equal(view.reviews.get(key)?.root, process.platform === "win32" ? tmp.replaceAll("\\", "/") : tmp);
     change(under("node_modules/x")); await new Promise(setImmediate);
     assert.equal(view.reviewAt.get(key), readAt, "an ignored change");
     change(under("src/a.js")); await new Promise(setImmediate);
