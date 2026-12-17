@@ -9,6 +9,8 @@ src=$(cd "$(dirname "$0")/.." && pwd)
 app=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
 cd "$src"
 fail=0
+logs=$(mktemp -d) || exit 1
+trap 'rm -rf "$logs"' EXIT
 
 # Gallery skips recipes over 64 KB; leave room in both translations.
 for recipe in RECIPE.md RECIPE.zh-CN.md; do
@@ -17,11 +19,11 @@ for recipe in RECIPE.md RECIPE.zh-CN.md; do
 done
 
 # shared/ holds the one source; scripts/sync.sh makes the copies.
-for s in shared/*.js; do
-  for c in $(find mods extras/mods -name "$(basename "$s")"); do
-    cmp -s "$s" "$c" || { echo "FAIL $c differs from $s: edit that one, then run scripts/sync.sh"; fail=1; }
-  done
-done
+out=$({ cksum shared/*.js; find mods extras/mods -name '*.js' -exec cksum {} +; } | awk '
+  { n = split($3, p, "/"); b = p[n] }
+  $3 ~ /^shared\// { sum[b] = $1 " " $2; next }
+  (b in sum) && sum[b] != $1 " " $2 { print "FAIL " $3 " differs from shared/" b ": edit that one, then run scripts/sync.sh" }' | sort)
+[ -z "$out" ] || { echo "$out"; fail=1; }
 
 # What scripts/vendor.sh bundles has to run in a mod: no npm or Node imports and none of what Herdr's runtime lacks.
 for f in $(find mods extras/mods -path '*/vendor/*.js'); do
@@ -34,11 +36,28 @@ done
 # jsconfig.json implies. --noUnusedLocals: an import or local nobody reads fails, so dead code doesn't pile up between rounds.
 ts="--noUnusedLocals --noEmit --allowJs --checkJs --target ES2022 --module ES2022 --moduleResolution bundler --lib ES2022 --strict
   --strictNullChecks false --noImplicitAny false --useUnknownInCatchVariables false --skipLibCheck"
+# The `herdr-app check` runs are independent (each writes only its own gpui-kit.d.ts and jsconfig.json): run them together, report in order.
+i=0 pids=
 for d in mods/t3-*/ mods/claude-usage/ mods/my-worktree/ extras/mods/*/; do
-  out=$(herdr-app check "$d" 2>&1) || { echo "FAIL herdr-app check $d"; echo "$out" | tail -20; fail=1; }
+  i=$((i + 1))
+  (herdr-app check "$d" >"$logs/app.$i" 2>&1; echo $? >"$logs/app.$i.rc") &
+  pids="$pids $!"
+done
+wait $pids
+i=0
+for d in mods/t3-*/ mods/claude-usage/ mods/my-worktree/ extras/mods/*/; do
+  i=$((i + 1))
+  [ "$(cat "$logs/app.$i.rc")" = 0 ] || { echo "FAIL herdr-app check $d"; tail -20 "$logs/app.$i"; fail=1; }
   # gpui-kit.d.ts is the API `herdr-app check` just wrote.
   out=$(bunx -p typescript tsc $ts "$d"*.js "$d"gpui-kit.d.ts types/*.d.ts 2>&1) || { echo "FAIL tsc $d"; echo "$out" | tail -20; fail=1; }
 done
+
+# The slowest checks only read this checkout and use their own temp homes: start them now, report at the end. Not before the loop
+# above, whose `herdr-app check` rewrites each mod's gpui-kit.d.ts and jsconfig.json while check-update.sh copies the mods.
+scripts/check-update.sh >"$logs/update" 2>&1 &
+update_pid=$!
+scripts/check-demo.sh >"$logs/demo" 2>&1 &
+demo_pid=$!
 
 # A wrong icon path draws nothing and raises nothing. Paths built at runtime aren't caught here.
 for p in $(grep -rhoE --include='*.js' --exclude=gpui-kit.d.ts 'mods/(t3-[a-z-]+|review|pulls-review)/[a-z0-9/-]+\.svg' shared mods extras/mods | sort -u); do
@@ -47,9 +66,12 @@ done
 
 # UI icons are Lucide's 24 grid at one 1.75 stroke (docs/internals/t3-tokens.md「规则」P4): a currentColor stroke at any other
 # width, or at Lucide's default 2 by leaving it out, fails. Pierre's vendored set and the Windows caption glyphs (1px) are drawn so.
-for f in $(grep -rl --include='*.svg' 'stroke="currentColor"' shared/icons mods extras/mods | grep -vE '/icons/(pierre|cat)/|/win-[a-z]+\.svg$'); do
-  [ "$(grep -o 'stroke-width="[^"]*"' "$f" | sort -u)" = 'stroke-width="1.75"' ] || { echo "FAIL $f: a UI icon's stroke is 1.75"; fail=1; }
-done
+files=$(grep -rl --include='*.svg' 'stroke="currentColor"' shared/icons mods extras/mods | grep -vE '/icons/(pierre|cat)/|/win-[a-z]+\.svg$')
+if [ -n "$files" ]; then
+  # A file with no stroke-width at all, or any width but 1.75, is bad.
+  bad=$({ grep -L 'stroke-width="[^"]*"' $files; grep -Ho 'stroke-width="[^"]*"' $files | grep -v ':stroke-width="1\.75"$' | cut -d: -f1; } | sort -u)
+  for f in $bad; do echo "FAIL $f: a UI icon's stroke is 1.75"; fail=1; done
+fi
 # The same for what a mod borrows from Herdr's shipped workspace-chrome: read where Herdr ships it. A borrowed path built at
 # runtime would escape this, so it fails too.
 grep -rnE --include='*.js' --exclude=gpui-kit.d.ts 'mods/workspace-chrome/\$\{' shared mods extras/mods && { echo "FAIL a borrowed icon's path is built at runtime (above): name it whole, or use the mod's own"; fail=1; }
@@ -75,21 +97,37 @@ done
 # Herdr closes an open dialog or popup on a key bound to tab.close or pane.close; ours are bound to t3-tabs, so each mod that
 # opens as one needs its own `mod:` section, or cmd-w closes the tab behind it. `mod: MOD` is the file's own folder. A mod
 # whose own close (`<mod>.close`) closes its popups first, as Files', may bind that instead.
+# Mods whose section closes them with cmd-w or ctrl-shift-w (jq prints CRLF on Windows: tr).
+okmods=" $(jq -r '[to_entries[] | select(.key | startswith("mod:")) | (.key | ltrimstr("mod:")) as $m | (.value["cmd-w"] // .value["ctrl-shift-w"]) as $k | select($k == "overlay.close" or $k == $m + ".close") | $m] | join(" ")' keys.json | tr -d '\r') "
 for f in $(grep -rlE --include='*.js' --exclude=gpui-kit.d.ts 'openOverlay|mod\.open' mods extras/mods); do
-  own=$(basename "$(dirname "$f")")
+  own=${f%/*}; own=${own##*/}
   for m in $(grep -hoE 'openOverlay\(\{ *mod: *("[a-z0-9-]+"|MOD)|mod\.open", *\{ *name: *"[a-z0-9-]+"|"mod\.open:[a-z0-9-]+"' "$f" \
       | sed -E "s/.*MOD$/$own/; s/.*[\":]([a-z0-9-]+)\"?$/\1/" | sort -u); do
-    jq -e --arg s "mod:$m" --arg own "$m.close" '(.[$s]["cmd-w"] // .[$s]["ctrl-shift-w"]) as $k | $k == "overlay.close" or $k == $own' keys.json >/dev/null || { echo "FAIL keys.json has no mod:$m section closing it with cmd-w or ctrl-shift-w ($f opens it)"; fail=1; }
+    case $okmods in *" $m "*) ;; *) echo "FAIL keys.json has no mod:$m section closing it with cmd-w or ctrl-shift-w ($f opens it)"; fail=1 ;; esac
   done
 done
 
 # render-guard.cjs: what Herdr refuses while a view draws (cx.notify and the rest) fails the check, as it would in the app.
-for f in $(find shared mods extras/mods -name 'check*.cjs'); do
-  out=$(cd "$app" && node -r "$src/scripts/render-guard.cjs" "$src/$f" 2>&1) || { echo "FAIL $f"; echo "$out" | tail -20; fail=1; }
+# Independent, each in its own temp roots: sixteen at a time, reported in find order.
+checks=$(find shared mods extras/mods -name 'check*.cjs')
+i=0 pids=
+for f in $checks; do
+  i=$((i + 1))
+  (cd "$app" && node -r "$src/scripts/render-guard.cjs" "$src/$f" >"$logs/check.$i" 2>&1; echo $? >"$logs/check.$i.rc") &
+  pids="$pids $!"
+  [ $((i % 16)) != 0 ] || { wait $pids; pids=; }
+done
+[ -z "$pids" ] || wait $pids
+i=0
+for f in $checks; do
+  i=$((i + 1))
+  [ "$(cat "$logs/check.$i.rc")" = 0 ] || { echo "FAIL $f"; tail -20 "$logs/check.$i"; fail=1; }
 done
 
-scripts/check-update.sh || fail=1
-scripts/check-demo.sh || fail=1
+wait "$update_pid" || fail=1
+cat "$logs/update"
+wait "$demo_pid" || fail=1
+cat "$logs/demo"
 
 [ "$fail" = 0 ] && echo "all checks passed"
 exit "$fail"

@@ -21,13 +21,17 @@ copy_mod() {
   from=${1%/} to=${2%/}
   kept() { for k in $keep; do [ "$1" = "$k" ] && return 0; done; return 1; }
   mkdir -p "$to"
-  for f in "$to"/* "$to"/.[!.]*; do [ -e "$f" ] || continue; kept "${f##*/}" || rm -rf "$f"; done
+  set --
+  for f in "$to"/* "$to"/.[!.]*; do [ -e "$f" ] || continue; kept "${f##*/}" || set -- "$@" "$f"; done
+  [ $# -eq 0 ] || rm -rf "$@"
+  set --
   for f in "$from"/* "$from"/.[!.]*; do
     [ -e "$f" ] || continue
     n=${f##*/}
     case $n in (check*.cjs) continue ;; esac
-    kept "$n" || cp -R "$f" "$to/"
+    kept "$n" || set -- "$@" "$f"
   done
+  [ $# -eq 0 ] || cp -R "$@" "$to/"
 }
 
 for tool in jq; do command -v "$tool" >/dev/null || { echo "update needs $tool" >&2; exit 1; }; done
@@ -213,14 +217,14 @@ if [ "$settings_changed" = true ]; then
   prepare_replacement "$staging/settings.new" "$staging/settings.old" "$settings_tmp"
 fi
 # One mod at a time: other t3-* folders in the app (yours, a test's) are left alone.
-for d in "$src"/mods/t3-*/ "$src"/mods/claude-usage/ "$src"/mods/my-worktree/; do copy_mod "$d" "$app/mods/$(basename "$d")/"; done
+for d in "$src"/mods/t3-*/ "$src"/mods/claude-usage/ "$src"/mods/my-worktree/; do n=${d%/}; copy_mod "$d" "$app/mods/${n##*/}/"; done
 # The Review extra (pulls-review and review): config.json is the person's own, so it is never shipped or deleted.
 if [ "$review_extra" = true ]; then
   for m in pulls-review review; do copy_mod --exclude config.json "$src/extras/mods/$m/" "$app/mods/$m/"; done
 fi
 [ "$theme_export" = false ] || copy_mod "$src/extras/mods/t3-theme-export/" "$app/mods/t3-theme-export/"
 [ ! -d "$app/mods/asciicn-wallpaper" ] || copy_mod "$src/extras/mods/asciicn-wallpaper/" "$app/mods/asciicn-wallpaper/"
-for t in "$src"/extras/themes/*.json; do [ ! -f "$app/themes/$(basename "$t")" ] || cp "$t" "$app/themes/"; done
+for t in "$src"/extras/themes/*.json; do [ ! -f "$app/themes/${t##*/}" ] || cp "$t" "$app/themes/"; done
 
 config_pending='Layout and keys were not replaced.'
 check_unchanged "$keys" "$staging/keys.old" "$config_pending"

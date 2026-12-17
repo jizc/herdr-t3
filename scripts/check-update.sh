@@ -151,14 +151,21 @@ is "$pages" "$layout" files,panel-empty,review
 is "$unique" "$layout" true
 
 # rsync --delete would remove the installed entry, so the copied source must have one too.
+# The preflight only looks for each mod's main.js, so source and home are stubs: every mod has one but t3-tabs.
 bad_src="$tmp/bad-source"
 bad_src_home="$tmp/bad-source-home"
-mkdir -p "$bad_src/scripts" "$bad_src_home"
+mkdir -p "$bad_src/scripts" "$bad_src/mods" "$bad_src_home/layouts" "$bad_src_home/mods/workspace-status" "$bad_src_home/mods/pc-doctor"
 cp "$src/scripts/update.sh" "$bad_src/scripts/"
-cp -R "$src/layouts" "$src/mods" "$src/extras" "$bad_src/"
+cp -R "$src/layouts" "$bad_src/"
 cp "$src/keys.json" "$bad_src/"
-cp -R "$app/." "$bad_src_home"
-rm "$bad_src/mods/t3-tabs/main.js"
+cp "$layout" "$bad_src_home/layouts/"
+cp "$app/keys.json" "$bad_src_home/"
+touch "$bad_src_home/mods/workspace-status/main.js" "$bad_src_home/mods/pc-doctor/main.js"
+for d in "$src"/mods/*/; do
+  m=${d%/}; m=${m##*/}
+  mkdir "$bad_src/mods/$m"
+  [ "$m" = t3-tabs ] || touch "$bad_src/mods/$m/main.js"
+done
 reject_preflight "$bad_src_home" t3-tabs 'missing t3-tabs entry in the copied source' "$bad_src/scripts/update.sh"
 
 # Run with a legacy toggle block instead: it keeps its own props, independently of the count bar.
@@ -189,14 +196,15 @@ ok test ! -e "$app/mods/review"
 ok test ! -e "$app/mods/t3-theme-export"
 
 # Herdr checks nested mod references too. This one is only in the carried-over block.
-mkdir "$app/mods/pulls-review"
-touch "$app/mods/pulls-review/main.js"
-touch "$app/mods/t3-tabs/stale.js"
+# A stub home is enough: the update's mod check only looks for entry files, and t3-tabs' stale file goes if any mod is copied.
+nested="$tmp/nested-home"
+mkdir -p "$nested/layouts" "$nested/mods/pulls-review" "$nested/mods/t3-tabs" "$nested/mods/workspace-status" "$nested/mods/pc-doctor"
+touch "$nested/mods/pulls-review/main.js" "$nested/mods/t3-tabs/stale.js" "$nested/mods/workspace-status/main.js" "$nested/mods/pc-doctor/main.js"
+cp "$app/keys.json" "$nested/"
 jq --argjson review "$review" '
   (.. | objects | select(.id? == "tabs-row") | .children) += [$review | .content.props.popover.mod = "absent-popover"]
-' "$layout" > "$tmp/layout.json"
-mv "$tmp/layout.json" "$layout"
-reject_preflight "$app" absent-popover 'missing nested popover'
+' "$layout" > "$nested/layouts/herdr-t3.json"
+reject_preflight "$nested" absent-popover 'missing nested popover'
 
 # Pause the first update at its first copy while testing a competing one and an independent home.
 held="$tmp/overlap-home"
