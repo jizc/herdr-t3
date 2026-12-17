@@ -576,12 +576,14 @@ async function hideQueuedRefresh() {
 async function imagePreview(machine) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "t3-files-image-"));
   try {
-    const source = "a 'b image.svg", appDir = path.join(tmp, "preview home"), sourcePath = path.join(tmp, source);
+    const source = "a 'b image.svg", appDir = path.join(tmp, "preview home"), sourcePath = m.join(tmp, source); // The path as the mod joins it (forward slash, also after a Windows drive folder).
     const drawing = fill => `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="${fill}"/></svg>\n`;
     const { view, cx, w, tick, send, settle } = makePage({ appDir, clock: { now: () => 100000 },
       spaces: [space("s1", tmp, true, machine)], listing: new Map([[tmp, `f\0${source}\0`]]) });
     const attempts = [];
     w.runExec = (cmd, args, { on }) => {
+      // On Windows a local folder is listed by Git (windows.js listFolderFast): it tracks the one image, as the listing says.
+      if (cmd === "git" && args.includes("ls-files") && !on) return { code: 0, stdout: args.includes("-c") ? `${source}\0` : "" };
       // On Windows a local copy is windows.js copyFile's PowerShell, run for real as cp is.
       if (cmd !== "cp" && cmd !== "powershell" && !(on === machine && machine && (cmd === "base64" || cmd === "sh" && args.at(-1) === sourcePath))) return;
       const probe = cmd === "sh" && args[1] === m.PROBE;
@@ -857,8 +859,9 @@ async function idleTick() {
 
 async function closeKeys() {
   const { view, cx, w, send, settle, shared, ctx } = makePage();
+  // This fork's Windows keys: ctrl-shift-w closes the tab, ctrl-shift-x only a menu; no ctrl-alt fallbacks, which are AltGr there.
   const keys = require("../../keys.json"), bindings = keys["mod:t3-files"];
-  for (const key of ["cmd-w", "ctrl-alt-shift-x", "cmd-shift-w", "ctrl-alt-x"]) {
+  for (const key of ["ctrl-shift-w", "ctrl-shift-x"]) {
     assert.equal(keys["mod:review"][key], bindings[key]?.replace(/^t3-files\./, "review."), `${key} routes to the same close action in Files and Review`);
   }
   shared["t3.panels"] = { s1: { open: true, tabs: [{ id: "files", born: 1 }], active: "files" } };
@@ -868,7 +871,7 @@ async function closeKeys() {
     assert.ok(action?.startsWith("t3-files."), `${key} is handled by Files when it has the keyboard`);
     send(action.slice("t3-files.".length)); await settle();
   };
-  for (const key of ["cmd-shift-w", "ctrl-alt-x", "cmd-w", "ctrl-alt-shift-x"]) {
+  for (const key of ["ctrl-shift-x", "ctrl-shift-w"]) {
     const tree = view.tree(view.current(), ctx.theme());
     find(tree, "row-a.js").handlers["on_mouse_down:right"]({}, cx);
     const id = `o${w.overlays.length}`;
@@ -877,11 +880,11 @@ async function closeKeys() {
     assert.equal(shared["t3.panels"].s1.active, "files", `${key} keeps the tab when a menu is open`);
     ctx.menuClosed(id);
   }
-  for (const key of ["cmd-shift-w", "ctrl-alt-x"]) {
+  for (const key of ["ctrl-shift-x"]) {
     await press(key);
     assert.equal(shared["t3.panels"].s1.active, "files", `${key} leaves the tab alone without a menu`);
   }
-  await press("cmd-w");
+  await press("ctrl-shift-w");
   assert.equal(shared["t3.panels"].s1.active, null, "the tab close key still closes the surface with no menu");
 }
 

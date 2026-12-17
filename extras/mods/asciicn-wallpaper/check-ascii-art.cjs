@@ -186,7 +186,8 @@ console.log("ok: four full image modes match upstream mapTones cell-for-cell; ei
 {
   const bytesHash = value => crypto.createHash("sha256").update(value).digest("hex");
   const directory = path.join(__dirname, "scenes");
-  const files = fs.readdirSync(directory, { recursive: true }).filter(f => fs.statSync(path.join(directory, f)).isFile()).sort();
+  // Paths hash with "/" separators, as git stores them, whatever the platform's own.
+  const files = fs.readdirSync(directory, { recursive: true }).filter(f => fs.statSync(path.join(directory, f)).isFile()).map(f => f.split(path.sep).join("/")).sort();
   assert.equal(files.length, 263);
   assert.equal(bytesHash(files.map(f => f + "\0" + bytesHash(fs.readFileSync(path.join(directory, f)))).join("\n")),
     "f0825e83534e3aea2cabf0ad951aa4fd5e93dc06076e2da319e437526bab947e", "all builtin scene files are unchanged");

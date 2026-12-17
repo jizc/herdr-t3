@@ -21,13 +21,16 @@ const pending = () => {
   const promise = new Promise(r => { resolve = r; });
   return { promise, resolve };
 };
-const CASE_MS = 10000;
+// Each case spawns many sh processes, several times slower on Windows, and check.sh runs checks side by side.
+const CASE_MS = process.platform === "win32" ? 40000 : 10000;
 let running = "setup";
 process.on("beforeExit", () => {
   if (running === null) return;
   console.error(`FAIL check-filesystem stopped during ${running}: not every case ran`);
   process.exit(1);
 });
+// The mod joins paths with "/", the check with the platform's separator.
+const samePath = (arg, file) => path.normalize(arg) === file;
 const exists = async p => fs.stat(p).then(() => true, e => { if (e.code === "ENOENT") return false; throw e; });
 
 (async () => {
@@ -58,7 +61,7 @@ const exists = async p => fs.stat(p).then(() => true, e => { if (e.code === "ENO
       let scans = 0;
       r.hooks.beforeExec = async (cmd, args) => {
         if (cmd === "sh" && args[1].startsWith("for f in .ans ")) scans++;
-        if (cmd === "cat" && args[0] === path.join(r.dir, "A.ans")) {
+        if (cmd === "cat" && samePath(args[0], path.join(r.dir, "A.ans"))) {
           reading.resolve();
           await release.promise;
         }
@@ -120,7 +123,9 @@ const exists = async p => fs.stat(p).then(() => true, e => { if (e.code === "ENO
     await test("shell-metacharacters-and-publication", async record => {
       const r = await runtime(path.join(root, "shell"), { stubs }), h = await r.home();
       const sentinel = path.join(r.dir, "AUDIT_PWNED");
-      const names = ["literal; touch AUDIT_PWNED.ans", "$(touch AUDIT_PWNED).ans", "`touch AUDIT_PWNED`.ans", "single'quote.ans", 'double"quote.ans', "line\nbreak.ans", "-dash.ans", ".hidden.ans"];
+      // Windows file names can't hold " or control characters such as a newline.
+      const names = ["literal; touch AUDIT_PWNED.ans", "$(touch AUDIT_PWNED).ans", "`touch AUDIT_PWNED`.ans", "single'quote.ans", 'double"quote.ans', "line\nbreak.ans", "-dash.ans", ".hidden.ans"]
+        .filter(n => process.platform !== "win32" || !/["\x00-\x1f]/.test(n));
       for (const name of names) await fs.writeFile(path.join(r.dir, name), FRAME);
       await h.lib.refresh(r.cx);
       assert.equal(h.lib.imported.length, names.length);
@@ -236,7 +241,7 @@ const exists = async p => fs.stat(p).then(() => true, e => { if (e.code === "ENO
       a.draft.savedName = "Tracked"; a.draft.name = "Tracked"; r.state[KEY] = "lighthouse";
       const read = pending(), release = pending();
       r.hooks.beforeExec = async (cmd, args) => {
-        if (cmd !== "cat" || args[0] !== file) return;
+        if (cmd !== "cat" || !samePath(args[0], file)) return;
         r.hooks.beforeExec = null; read.resolve(); await release.promise;
       };
       const retry = a.applyPreview(r.cx);
@@ -320,7 +325,7 @@ const exists = async p => fs.stat(p).then(() => true, e => { if (e.code === "ENO
       h.askRemove(scene);
       await fs.writeFile(file, FRAME + "●\n");
       const read = pending(), release = pending();
-      r.hooks.afterExec = async (cmd, args) => { if (cmd === "cat" && args[0] === file) { read.resolve(); await release.promise; } };
+      r.hooks.afterExec = async (cmd, args) => { if (cmd === "cat" && samePath(args[0], file)) { read.resolve(); await release.promise; } };
       const conversion = h.lib.refresh(r.cx);
       await read.promise;
       assert.deepEqual(JSON.parse(JSON.stringify(h.lib.imported.map(s => [s.name, s.redrawing]))), [["Tracked", true]], "listed still while it is drawn again");
@@ -355,7 +360,7 @@ const exists = async p => fs.stat(p).then(() => true, e => { if (e.code === "ENO
       await fs.writeFile(file, FRAME + "●\n");
       const read = pending(), release = pending();
       r.hooks.afterExec = async (cmd, args) => {
-        if (cmd === "cat" && args[0] === file) { read.resolve(); await release.promise; }
+        if (cmd === "cat" && samePath(args[0], file)) { read.resolve(); await release.promise; }
       };
       const conversion = a.lib.refresh(r.cx);
       await read.promise;

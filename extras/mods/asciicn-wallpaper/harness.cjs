@@ -7,7 +7,11 @@ const path = require("node:path");
 const vm = require("node:vm");
 const { execFile } = require("node:child_process");
 const { promisify } = require("node:util");
-const run = promisify(execFile);
+const execPromise = promisify(execFile);
+// MSYS sh re-parses its Windows command line, quotes included, so on Windows a script reaches it through the environment.
+const run = (cmd, args, options) => process.platform === "win32" && cmd === "sh" && args.length === 2 && args[0] === "-c"
+  ? execPromise(cmd, ["-c", 'eval "$HARNESS_SCRIPT"'], { ...options, env: { ...process.env, HARNESS_SCRIPT: args[1] } })
+  : execPromise(cmd, args, options);
 
 // Imports from the mod's own files become lookups, the host's are the context's globals; exports are returned.
 function link(context, file, source) {
@@ -93,7 +97,8 @@ async function runtime(base, { stubs = {}, platform = "macos", clock = false } =
     })()),
     exec: (cmd, args = [], options = {}) => under((async () => {
       if (cmd === "osascript" && args[0] === "-l" && args[3]?.includes("NSScreen")) return { code: 0, stdout: `${JSON.stringify(win.screens)}\n`, stderr: "" };
-      if (cmd === "osascript" && args[0] === "-e") return hooks.picked == null ? { code: 1, stdout: "", stderr: "User canceled. (-128)" } : { code: 0, stdout: `${hooks.picked}\n`, stderr: "" };
+      // The picker of the macOS being stood in for answers with "/" separators, also on a Windows host.
+      if (cmd === "osascript" && args[0] === "-e") return hooks.picked == null ? { code: 1, stdout: "", stderr: "User canceled. (-128)" } : { code: 0, stdout: `${hooks.picked.replaceAll(path.sep, "/")}\n`, stderr: "" };
       await hooks.beforeExec?.(cmd, args);
       let result;
       try {

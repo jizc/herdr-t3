@@ -14,7 +14,8 @@ const MOD = "asciicn-wallpaper", KEY = `${MOD}.scene`, PLACEMENTS = `${MOD}.plac
 const W = 64, H = 32, rgba = new Uint8Array(W * H * 4);
 for (let i = 0; i < W * H; i++) { const v = i % W < W / 2 ? 0 : 255; rgba.set([v, v, v, 255], i * 4); }
 const PHOTO = { width: W, height: H, rgba };
-const watchdog = setTimeout(() => { console.error("wallpaper check did not finish"); process.exit(1); }, 60000);
+// Windows starts the check's many processes several times slower.
+const watchdog = setTimeout(() => { console.error("wallpaper check did not finish"); process.exit(1); }, process.platform === "win32" ? 180000 : 60000);
 const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-6, `${msg}: ${a} vs ${b}`);
 
 (async () => {
@@ -672,9 +673,12 @@ const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-6, `${msg}: ${a} vs $
     assert.equal(io, 0, "asking does nothing to the files");
     assert.match(r.overlays.at(-1).props.title, /Coast/);
     await h.cancelPreview(cx);
-    hooks.beforeExec = async (cmd, args) => { if (cmd === "sh" && args[1].startsWith("rm -f")) await fs.chmod(dir, 0o500); };
+    // NTFS ignores a folder's mode bits, so on Windows a folder standing in the file's place makes rm fail.
+    const coastFile = path.join(dir, "Coast.ans"), coastKept = `${coastFile}.kept`, win32 = process.platform === "win32";
+    const blockRm = win32 ? async () => { await fs.rename(coastFile, coastKept); await fs.mkdir(coastFile); } : () => fs.chmod(dir, 0o500);
+    hooks.beforeExec = async (cmd, args) => { if (cmd === "sh" && args[1].startsWith("rm -f")) await blockRm(); };
     assert.equal(await h.lib.remove(coast, h.all(), cx), false);
-    await fs.chmod(dir, 0o700);
+    if (win32) { await fs.rmdir(coastFile); await fs.rename(coastKept, coastFile); } else await fs.chmod(dir, 0o700);
     hooks.beforeExec = null;
     assert.equal(state[KEY], "file:Coast", "a failed deletion keeps the selection");
     assert.ok(h.lib.imported.includes(coast));
