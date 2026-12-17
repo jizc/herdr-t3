@@ -1,0 +1,2 @@
+# The checks, the shell scripts and the scene hashes expect LF; a Windows checkout with core.autocrlf would give CRLF.
+* text=auto eol=lf
