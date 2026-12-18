@@ -16,6 +16,7 @@ import { step } from "./list.js";
 import { inboxActions } from "./actions.js";
 import { inboxDrag } from "./drag.js";
 import { inboxRowView } from "./row-view.js";
+import { refreshPulls } from "./pulls.js";
 import { inboxList, searchList } from "./list-view.js";
 import { sidebarParts } from "./sidebar.js";
 import { KEY, readLocal } from "./store.js";
@@ -404,6 +405,7 @@ export default class Inbox extends View {
       const ghost = drag.ghost(rows);
       if (ghost) tree.child(ghost);
       rows.flushCheckouts(cx);
+      refreshPulls(rows.pullPlaces, cx);
     }
     // A row that left the list under the pointer (to the folded Working shelf, or filtered out) never reports the pointer
     // leaving it: forget it, or its card and Settle come back with it.

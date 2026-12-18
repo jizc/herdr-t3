@@ -23,6 +23,7 @@ import { sidebarParts } from "./sidebar.js";
 import { closedKey } from "./store.js";
 import { keyLabel } from "./tip.js";
 import { ghostButton } from "./button.js";
+import { ensurePull, knownPull } from "./pulls.js";
 
 // What a submenu's close() stamps, for the menu it hangs off (popup-menu.js subGone).
 const SUB_CLOSED = closedKey("t3-menu", "submenu");
@@ -401,15 +402,23 @@ export default class Menu extends View {
           .map((read) => read.catch(() => null)));
         if (kind) this.git = { folder, machine: space.machine, kind };
         this.chosen = setting?.chosen ?? null;
-        this.github = github;
-        cx.notify();
+        await this.showPull(github, { machine: space.machine, cwd: folder, branch: space.branch }, cx);
       });
     const at = !checking() && p?.tab === "agent" ? agentPlace(p.target?.address) : null;
     if (at?.folder)
       cx.spawn(async (cx) => {
-        this.github = await githubUrl(at.folder, at.machine, at.branch).catch(() => null);
-        cx.notify();
+        const github = await githubUrl(at.folder, at.machine, at.branch).catch(() => null);
+        await this.showPull(github, { machine: at.machine, cwd: at.folder, branch: at.branch }, cx);
       });
+  }
+
+  // View on GitHub goes to the branch's pull request when it has one, else to the branch.
+  async showPull(github, place, cx) {
+    this.github = github && (knownPull(place)?.url ?? github);
+    cx.notify();
+    if (!github) return;
+    const pull = await ensurePull(place);
+    if (pull && this.github !== pull.url) { this.github = pull.url; cx.notify(); }
   }
 
   liveItems(p) {

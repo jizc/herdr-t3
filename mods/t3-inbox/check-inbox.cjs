@@ -1126,7 +1126,8 @@ test("Inbox does not publish a stale worktree result after cwd change or reconne
   let cwd = "/slow", ready = true;
   f.context.machines = () => [{ name: "kvm", layout: ready ? "ready" : "unavailable" }];
   f.context.panes = () => [{ pane: a.pane, cwd, branch: "topic" }];
-  f.context.exec = (cmd, args, options) => new Promise((answer) => { calls.push({ cmd, args, ...options, answer }); });
+  // The cards' pull request looks (pulls.js) aren't the checkouts' commands.
+  f.context.exec = (cmd, args, options) => cmd === "gh" ? Promise.resolve({ code: 1, stdout: "", stderr: "" }) : new Promise((answer) => { calls.push({ cmd, args, ...options, answer }); });
   const probe = () => { f.render(); f.render(); f.flush(); };
   const reply = async (i, stdout) => { calls[i].answer({ code: 0, stdout, stderr: "" }); await new Promise(setImmediate); };
   const mark = () => find(f.tree, "worktree-kvm/A");
@@ -1150,7 +1151,7 @@ test("compact Search drops the Worktree queue and ignores late checkout results"
   const f = fixture(), calls = [];
   f.add("A"); f.add("B");
   f.context.panes = () => [{ pane: "A", cwd: "/linked", branch: "topic" }, { pane: "B", cwd: "/next", branch: "next" }];
-  f.context.exec = (_cmd, args, { cwd }) => new Promise((answer) => calls.push({ args, cwd, answer }));
+  f.context.exec = (cmd, args, { cwd }) => cmd === "gh" ? Promise.resolve({ code: 1, stdout: "", stderr: "" }) : new Promise((answer) => calls.push({ args, cwd, answer }));
   const reply = async (i, stdout) => { calls[i].answer({ code: 0, stdout, stderr: "" }); await new Promise(setImmediate); };
   const search = searchInbox(f);
   f.render(); f.flush();

@@ -15,6 +15,7 @@ import { ago } from "./row-model.js";
 import { openMenu } from "./menu.js";
 import { button, radiusOf } from "./button.js";
 import { worktreeLabel } from "./worktree.js";
+import { knownPull, openPull, pullStage } from "./pulls.js";
 
 // The settle key: the layout's tab bar holds it; a standalone Inbox, its own command.
 const settleKey = () => keyOf("t3-tabs.settle") ? "t3-tabs.settle" : "t3-inbox.settle";
@@ -40,6 +41,8 @@ export function inboxRowView(view, t, model, actions, drag) {
   const zoom = Number(settings()?.zoom) || 1;
   const title = namer({ terminals: model.all, spaces: sp });
   const checkouts = view.worktrees.frame();
+  // The places whose pull requests the cards drew, for main.js to look up.
+  const pullPlaces = [];
   const hover = (a) => (on, cx) => {
     if (on) { view.hovered = a.address; detailsFor(view, a.address, cx); }
     else if (view.hovered === a.address) { view.hovered = null; detailsFor(view, null, cx); }
@@ -105,11 +108,28 @@ export function inboxRowView(view, t, model, actions, drag) {
     return tipMark(view, t, `worktree-${a.address}`, label, div().role("image").accessibility_label(label).child(icon), { delay });
   };
 
+  // The branch's pull request number, a link to it on GitHub, coloured by where it stands.
+  const STAGE = { draft: ["Draft", t.muted], review: ["Waiting for review", t.ansi3], approved: ["Approved", t.ansi2],
+    changes: ["Changes requested", t.ansi1], merged: ["Merged", t.ansi5], closed: ["Closed", t.dim] };
+  const pullLink = (a, pull, ghost) => {
+    const text = `#${pull.number}`, [stage, color] = STAGE[pullStage(pull)];
+    const base = div().flex_none().font_medium().text_color(color);
+    if (ghost) return base.child(text);
+    const id = `pull-${a.address}`, label = `Open pull request #${pull.number} on GitHub (${stage})`;
+    const el = base.id(id).role("link").accessibility_label(label).hover((s) => s.underline())
+      .on_hover(glow(view, id)).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { cx.stop_propagation(); openPull(pull.url); })
+      .child(text);
+    return tip(view, t, id, label, el, { delay });
+  };
+
   // `ghost`: the copy that follows the pointer, drawn without handlers or ids the list already uses.
   const card = (a, ghost) => {
     const st = state(a), on = viewing(a);
     const fact = facts(a), { machine, branch, attention, failed } = fact;
     const linked = checkouts.get(fact, !ghost);
+    if (branch && !ghost) pullPlaces.push(fact);
+    const pull = branch ? knownPull(fact) : null;
     const pic = programIcon(a.program, 14, t.muted);
     // Snooze is offered for anything not needing the person, working too, as T3's. A failed turn counts as needing them
     // here, and a mod pane has no terminal to hold the label.
@@ -205,6 +225,7 @@ export function inboxRowView(view, t, model, actions, drag) {
         .when(Boolean(linked), (m) => m.child(worktreeMark(a, linked, branch, ghost)))
         // T3's MiddleTruncate: a branch's start and end tell it apart.
         .child(div().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().text_ellipsis_middle().child(branch))
+        .when(Boolean(pull), (m) => m.child(pullLink(a, pull, ghost)))
         .when(Boolean(marks), (m) => m.child(marks))))
       .when(!ghost, (el) => stop(view, t, `card-${a.address}`, el));
   };
@@ -249,5 +270,5 @@ export function inboxRowView(view, t, model, actions, drag) {
   };
 
 
-  return { card, slim, flushCheckouts: checkouts.flush };
+  return { card, slim, flushCheckouts: checkouts.flush, pullPlaces };
 }

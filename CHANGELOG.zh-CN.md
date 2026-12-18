@@ -2,6 +2,10 @@
 
 [English](CHANGELOG.md) · 中文
 
+## 2026-12-18
+
+- space 或 agent 菜单里的 **View on GitHub**：分支有 pull request 时打开它（优先打开中的，否则最近关闭或合并的），没有时仍打开分支页面。Inbox 卡片在分支名后显示 pull request 编号，点击即打开。颜色表示它的状态：灰色草稿、黄色等待审查、绿色已批准、红色要求修改、紫色已合并。需要已登录的 `gh`。
+
 ## 2026-12-10
 
 - 应用放在 `web/` 或 `frontend/` 子目录里的 space，会显示这个应用的 favicon：来自它的 `public/` 目录、`web/index.html` 链接的图标，都没有时用 Flutter 的 `web/favicon.png`。
