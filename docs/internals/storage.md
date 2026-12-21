@@ -85,7 +85,7 @@ Review 的树菜单也是本 mod 的原生 popup，复用 `shared/menus.js`：�
 
 `t3.openTarget` 在Files／详情之间全局只保存一个目标名；本机每次运行共用 `globalThis.t3OpenInTargets` 的 `{version:3,promise,names}` 并行应用检测，名单版本变化即替换旧缓存，目标卸载时失效并回退Finder。已完成名单可经knownTargets只读访问，避免热加载时旧init任务丢失使Files永久只留Finder；绘制不等待promise或扫描应用。候选仅取T3完整编辑器表，以macOS LaunchServices查安装（GUI进程PATH可能没有CLI）；绘制和打开菜单不扫描。最后一个非 null 的活动终端（space/tab → terminal/cwd/pane）只保留在本次运行的 `globalThis.t3TerminalContext`，与 focus.js 一样依赖宿主当前共用 JS context；终端关闭即移除。Insert 短暂借用文本剪贴板，粘贴后恢复；图片剪贴板不覆盖，用户在延时内新复制的内容优先。
 
-分支的 pull request（`shared/pulls.js`）按「机器、目录、分支」只记在本次运行的 `globalThis.t3Pulls`，Inbox 卡片与 t3-menu 共用，同一处五分钟内只问一次 `gh`；Inbox 一次只问一处。
+分支的 pull request（`shared/pulls.js`）按「机器、目录、分支」只记在本次运行的 `globalThis.t3Pulls`，Inbox 卡片与 t3-menu 共用，同一处五分钟内只问一次 `gh`（还没有 pull request 时一分钟）；Inbox 一次只问一处。mod 重新加载会让进行中的查询永不返回，所以超过时限的查询视为放弃，不再挡住后面的查询。
 
 Files 的树按 space 共用，文件阅读位置按标签实例只记本次运行；每个 space 仅最近显示的三个文件标签保留预览和 Editor，更早标签从顶部重读；关闭立即释放。加上页级最近三个 space 的边界（见文末），最多九个文件 Editor。
 

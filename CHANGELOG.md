@@ -4,7 +4,7 @@ English · [中文](CHANGELOG.zh-CN.md)
 
 ## 2026-12-18
 
-- **View on GitHub** in a space's or agent's menu opens the branch's pull request when it has one (open first, else the latest closed or merged), and the branch page otherwise. An Inbox card shows the pull request's number after its branch; click it to open the pull request. Its colour says where it stands: grey for a draft, yellow waiting for review, green approved, red changes requested, purple merged. Needs `gh` signed in.
+- **View on GitHub** in a space's or agent's menu opens the branch's pull request when it has one (open first, else the latest closed or merged), and the branch page otherwise. An Inbox card shows the pull request's number after its branch; click it to open the pull request. Its colour says where it stands: grey for a draft, yellow waiting for review, green approved, red changes requested, purple merged. Needs `gh` signed in. A pull request opened while the card is up shows within about a minute.
 
 ## 2026-12-10
 

@@ -3,8 +3,10 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 
 const source = fs.readFileSync(`${__dirname}/pulls.js`, "utf8").replace(/^import .*;\r?\n/gm, "").replace(/^export /gm, "");
+const clock = { now: 0 };
 function load(answer) {
   const calls = [], context = vm.createContext({
+    Date: { now: () => clock.now },
     checking: () => false,
     exec: async (command, args, options) => { calls.push([command, args, options]); return answer(); },
   });
@@ -14,6 +16,8 @@ function load(answer) {
 const place = { machine: null, cwd: "/repo", branch: "feat/x" };
 const json = (list) => ({ code: 0, stdout: JSON.stringify(list) });
 
+// A look that never settles ends the process with nothing left to run: that's a failure, not a pass.
+process.exitCode = 1;
 (async () => {
   const { context } = load(() => json([]));
   const pick = (list) => JSON.parse(JSON.stringify(context.pickPull(list)));
@@ -49,5 +53,25 @@ const json = (list) => ({ code: 0, stdout: JSON.stringify(list) });
   assert.equal(off.calls.length, 1, "a failed look is remembered too, so it isn't asked again every draw");
   assert.equal(await off.context.ensurePull({ ...place, branch: null }), null);
   assert.equal(off.calls.length, 1, "a detached checkout has no pull to look for");
-  console.log("ok: pull choice, shared looks, places apart, failures remembered");
+  // A mod reload strands a look under way: its promise never settles, and it mustn't hold up every look after it.
+  let answers = 0;
+  const stuck = load(() => (answers++ === 0 ? new Promise(() => {}) : json([{ number: 9, url: "u9", state: "OPEN", isCrossRepository: false }])));
+  stuck.context.ensurePull(place);
+  clock.now += 60_000;
+  assert.equal((await stuck.context.ensurePull(place))?.number, 9, "a look that never answered is asked again");
+  const cx = { spawn: (fn) => fn({ notify() {} }) };
+  stuck.context.ensurePull({ ...place, branch: "other" });
+  clock.now += 60_000;
+  const before = stuck.calls.length;
+  stuck.context.refreshPulls([{ ...place, branch: "third" }], cx);
+  assert.equal(stuck.calls.length, before + 1, "a stranded look elsewhere doesn't stop the Inbox's next one");
+
+  // A branch with no pull yet gets one when it's opened: none is asked again sooner than a pull found.
+  const none = load(() => json([]));
+  await none.context.ensurePull(place);
+  clock.now += 61_000;
+  await none.context.ensurePull(place);
+  assert.equal(none.calls.length, 2, "no pull is asked again after a minute");
+  console.log("ok: pull choice, shared looks, places apart, failures remembered, stranded looks given up, no pull asked again sooner");
+  process.exitCode = 0;
 })().catch((e) => { console.error(e); process.exitCode = 1; });
