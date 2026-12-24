@@ -108,7 +108,8 @@ for f in $(grep -rlE --include='*.js' --exclude=gpui-kit.d.ts 'openOverlay|mod\.
 done
 
 # render-guard.cjs: what Herdr refuses while a view draws (cx.notify and the rest) fails the check, as it would in the app.
-# Independent, each in its own temp roots: sixteen at a time, reported in find order.
+# Independent, each in its own temp roots: sixteen at a time, reported in find order. Every check ends by printing its ok line:
+# one waiting on a promise that never settles exits 0 without it, the rest of its cases unrun.
 checks=$(find shared mods extras/mods -name 'check*.cjs')
 i=0 pids=
 for f in $checks; do
@@ -121,7 +122,8 @@ done
 i=0
 for f in $checks; do
   i=$((i + 1))
-  [ "$(cat "$logs/check.$i.rc")" = 0 ] || { echo "FAIL $f"; tail -20 "$logs/check.$i"; fail=1; }
+  [ "$(cat "$logs/check.$i.rc")" = 0 ] || { echo "FAIL $f"; tail -20 "$logs/check.$i"; fail=1; continue; }
+  [ -s "$logs/check.$i" ] || { echo "FAIL $f stopped before its end: it printed nothing"; fail=1; }
 done
 
 wait "$update_pid" || fail=1

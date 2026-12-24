@@ -10,11 +10,11 @@ function load(host = {}) {
   const state = {}, reads = { icons: 0, settings: 0, checkouts: 0 };
   const context = vm.createContext({
     image: (src) => element("image", src), svg: (src) => element("svg", src), h_flex: () => element(),
-    checking: () => false, settings: () => { reads.settings++; return {}; }, run() {}, spaces: () => [], panes: () => [],
+    checking: () => false, settings: () => { reads.settings++; return {}; }, run() {}, spaces: () => [], panes: () => [], appHome: () => "/app",
     shared: (k) => { if (k === "t3.spaceIcons") reads.icons++; if (k === "t3.checkouts") reads.checkouts++; return state[k]; }, setShared: (k, v) => { state[k] = v; },
     Buffer, createHash: require("node:crypto").createHash, Date, ...host,
   });
-  const src = ["store.js", "color.js", "space-arrival.js", "project.js"].map((f) => kit.strip(fs.readFileSync(path.join(__dirname, f), "utf8"))).join("\n");
+  const src = ["store.js", "color.js", "space-arrival.js", "windows.js", "project.js"].map((f) => kit.strip(fs.readFileSync(path.join(__dirname, f), "utf8"))).join("\n");
   vm.runInContext(src + "\nglobalThis.project = { projectMark, spaceTint, placeOf, monogramColor, monogram, linkedIcon, lookUpAll };", context);
   return { ...context.project, state, reads, context };
 }
@@ -99,7 +99,7 @@ const t = { background: "#000000", dim: "DIM" };
   const space = { id: "s1", name: "One", folder: "", machine: "vps", tabs: [{ id: "b1" }] };
   const { projectMark, linkedIcon, state, context } = load({
     appHome: () => "/app", spaces: () => [space], panes: ps,
-    fs: { exists: async () => false, mkdir: async () => {}, writeFile: async (p, b) => written.push([p, Buffer.from(b).toString()]) },
+    fs: { exists: async () => false, mkdir: async () => {}, writeFile: async (p, text) => written.push([p, text]), unlink: async () => {} },
     readTextFile: async (p) => p === "/w/one/index.html" ? `<link href="/brand/logo.svg" rel="icon">` : null,
     exec: async (cmd, args, opts) => {
       asked++;
@@ -142,8 +142,10 @@ const t = { background: "#000000", dim: "DIM" };
   }
   assert.deepEqual([...runs[0][0]], ["public/brand/logo.svg", "brand/logo.svg"], "then the page's link, public/ first");
   assert.deepEqual({ ...runs[0][1] }, { cwd: "/w/one", on: "vps" }, "in the project's top, on the space's own machine");
-  const [[at, bytes]] = written, icon = at.slice("/app/".length);
-  assert.match(icon, /^cache\/t3-icons\/[0-9a-f]{16}\.svg$/); assert.equal(bytes, "<svg/>");
+  // Herdr writes text only: the icon is written as base64, and a shell on this computer decodes it into the image.
+  const [[text, base64]] = written, [[from, to], where] = runs.at(-1), icon = to.slice("/app/".length);
+  assert.match(icon, /^cache\/t3-icons\/[0-9a-f]{16}\.svg$/);
+  assert.deepEqual([from, Buffer.from(base64, "base64").toString(), where?.on ?? null], [text, "<svg/>", null]);
   assert.deepEqual({ ...state["t3.spaceIcons"] }, { [JSON.stringify(["vps", "/w/one/src"])]: icon });
   const pic = projectMark("mods/t3-x", space, 16, t, ps());
   assert.deepEqual([pic.kind, pic.source, pic.style.size], ["image", icon, 16], "the icon, no monogram beside it");
@@ -176,7 +178,7 @@ const t = { background: "#000000", dim: "DIM" };
     const wrote = [];
     const { lookUpAll: lookGood } = load({
       appHome: () => "/app",
-      fs: { exists: async () => false, mkdir: async () => {}, writeFile: async (p, b) => wrote.push(p) },
+      fs: { exists: async () => false, mkdir: async () => {}, writeFile: async (p) => wrote.push(p), unlink: async () => {} },
       readTextFile: async (p) => p === "/proj/index.html" ? `<link rel="icon" href="/logo.WEBP#frag">` : null,
       exec: async (cmd, args) => {
         if (args[1].startsWith("base64")) return { code: 0, stdout: Buffer.from("img").toString("base64") };
@@ -200,10 +202,11 @@ const t = { background: "#000000", dim: "DIM" };
     let encoded;
     const { lookUpAll: look } = load({
       appHome: () => "/app",
-      fs: { exists: async () => false, mkdir: async () => {}, writeFile: async () => {} },
+      fs: { exists: async () => false, mkdir: async () => {}, writeFile: async () => {}, unlink: async () => {} },
       readTextFile: async (p) => p === "/proj/web/index.html" ? link : null,
       exec: async (cmd, args) => {
         if (args[1].includes("rev-parse")) return { code: 0, stdout: `/proj\0\0${last}\0` };
+        if (args[1].startsWith("base64 -d")) return { code: 0, stdout: "" };
         if (args[1].startsWith("base64")) { encoded = args[3]; return { code: 0, stdout: Buffer.from("img").toString("base64") }; }
         tried.push(...args.slice(3));
         return { code: 0, stdout: args.includes(want) ? want : "" };
@@ -219,7 +222,7 @@ const t = { background: "#000000", dim: "DIM" };
   {
     const sharedState = {};
     let lookCalls = 0, now = 1000;
-    const modSrc = ["store.js", "color.js", "space-arrival.js", "project.js"].map((f) => kit.strip(fs.readFileSync(path.join(__dirname, f), "utf8"))).join("\n");
+    const modSrc = ["store.js", "color.js", "space-arrival.js", "windows.js", "project.js"].map((f) => kit.strip(fs.readFileSync(path.join(__dirname, f), "utf8"))).join("\n");
     const sp = { id: "s1", name: "One", folder: "/proj", machine: null, tabs: [] };
     const ctx = vm.createContext({
       image: (src) => element("image", src), svg: (src) => element("svg", src), h_flex: () => element(),
