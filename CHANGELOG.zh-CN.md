@@ -2,6 +2,10 @@
 
 [English](CHANGELOG.md) · 中文
 
+## 2026-12-24
+
+- worktree 较多时，Inbox 不再显示 “This view could not be re-rendered … interrupted”。worktree 沿用主检出的颜色和图标，查找主检出时每一行都会重新读取所有 space，占去 Herdr 绘制时限的大半。现在每次绘制只查找一次，背后的 git 命令在绘制之后逐个运行。
+
 ## 2026-12-18
 
 - space 或 agent 菜单里的 **View on GitHub**：分支有 pull request 时打开它（优先打开中的，否则最近关闭或合并的），没有时仍打开分支页面。Inbox 卡片在分支名后显示 pull request 编号，点击即打开。颜色表示它的状态：灰色草稿、黄色等待审查、绿色已批准、红色要求修改、紫色已合并。需要已登录的 `gh`。卡片显示期间新开的 pull request 大约一分钟内出现。

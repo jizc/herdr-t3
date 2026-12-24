@@ -42,13 +42,13 @@ function isDark(t) {
 }
 
 // Each list panes() gave, indexed once, as a draw asks about every space (tree.js byParent): each tab's first pane with a
-// folder, and what every mark of that draw reads alike, the known icons and the letters' font. Herdr gives a new list each
-// call, so a list never outlives its draw.
+// folder, and what every mark of that draw reads alike, the known icons and checkouts and the letters' font. Herdr gives a
+// new list each call, so a list never outlives its draw.
 const draws = new WeakMap();
 function drawOf(ps) {
   let d = draws.get(ps);
   if (!d) {
-    d = { first: new Map(), icons: undefined, font: undefined };
+    d = { first: new Map(), icons: undefined, font: undefined, checkouts: undefined, mains: undefined, due: undefined };
     let i = 0;
     for (const p of ps) { if (p.cwd && !d.first.has(p.tab)) d.first.set(p.tab, { i, cwd: p.cwd }); i++; }
     draws.set(ps, d);
@@ -435,19 +435,43 @@ const checked = new Map(); // [machine, folder] -> when this copy last looked
 function checkout(s, ps) {
   const folder = placeOf(s, ps);
   if (!folder) return null;
-  const on = s.machine ?? null;
-  const key = JSON.stringify([on, folder]);
-  const all = shared(KEY.checkouts) ?? {};
+  const d = drawOf(ps), key = iconKey(s, ps);
   if (!checked.has(key) || Date.now() - checked.get(key) > 60000) {
     checked.set(key, Date.now());
-    exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel"], { cwd: folder, on }).then((r) => {
-      const [common, top] = r.stdout.trim().split(/\r?\n/);
-      const found = r.code === 0 && common && top ? { common, linked: common !== `${top}/.git` } : null;
-      const now = shared(KEY.checkouts) ?? {};
-      if (JSON.stringify(now[key] ?? null) !== JSON.stringify(found)) setShared(KEY.checkouts, { ...now, [key]: found });
-    }, () => {}); // a machine away: the next look tries again
+    lookAfterDraw(d, s.machine ?? null, key, folder);
   }
-  return all[key] ?? null;
+  d.checkouts ??= shared(KEY.checkouts) ?? {};
+  return d.checkouts[key] ?? null;
+}
+
+// Herdr cuts a draw off at 50 ms, and starting a process takes some of them: the places a draw found due are looked at after
+// it, one git at a time on each machine.
+function lookAfterDraw(d, on, key, folder) {
+  if (!d.due) {
+    d.due = new Map();
+    Promise.resolve().then(() => { for (const [machine, places] of d.due) lookAtCheckouts(machine, places); });
+  }
+  if (!d.due.has(on)) d.due.set(on, new Map());
+  d.due.get(on).set(key, folder);
+}
+
+async function lookAtCheckouts(on, places) {
+  for (const [key, folder] of places) {
+    try {
+      const r = await exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel"], { cwd: folder, on });
+      const [common, top] = r.stdout.trim().split(/\r?\n/);
+      publishCheckout(key, r.code === 0 && common && top ? { common, linked: common !== `${top}/.git` } : null);
+    } catch {} // a machine away: the next look tries again
+  }
+}
+
+function publishCheckout(key, found) {
+  const all = shared(KEY.checkouts) ?? {};
+  if (JSON.stringify(all[key] ?? null) === JSON.stringify(found)) return;
+  // Each folder a space leaves, and each removed worktree, would otherwise stay listed for every draw to read.
+  const ps = panes(), used = new Set(spaces().map((s) => iconKey(s, ps)));
+  for (const k of checked.keys()) if (!used.has(k)) checked.delete(k);
+  setShared(KEY.checkouts, { ...Object.fromEntries(Object.entries(all).filter(([k]) => used.has(k))), [key]: found });
 }
 
 // A space's color on its row: a stripe down the left edge and, selected, a border of it. The stripe is the left border of a
@@ -466,13 +490,17 @@ export function spaceTint(s, ps) {
   return s ? own[s.id] ?? own[mainSpace(s, ps).id] ?? null : null;
 }
 
+const repoKey = (s, common) => JSON.stringify([s.machine ?? null, common]);
 function mainSpace(s, ps) {
   const mine = checkout(s, ps);
   if (!mine?.linked) return s;
-  const main = spaces().find((o) => {
-    if (o.id === s.id || (o.machine ?? null) !== (s.machine ?? null)) return false;
-    const theirs = checkout(o, ps);
-    return theirs?.common === mine.common && !theirs.linked;
-  });
-  return main ?? s;
+  const d = drawOf(ps);
+  if (!d.mains) {
+    d.mains = new Map(); // each repository's first space on its main checkout
+    for (const o of spaces()) {
+      const theirs = checkout(o, ps);
+      if (theirs && !theirs.linked && !d.mains.has(repoKey(o, theirs.common))) d.mains.set(repoKey(o, theirs.common), o);
+    }
+  }
+  return d.mains.get(repoKey(s, mine.common)) ?? s;
 }

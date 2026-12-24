@@ -7,15 +7,15 @@ const kit = require("./check-kit.js");
 const element = kit.elements();
 
 function load(host = {}) {
-  const state = {}, reads = { icons: 0, settings: 0 };
+  const state = {}, reads = { icons: 0, settings: 0, checkouts: 0 };
   const context = vm.createContext({
     image: (src) => element("image", src), svg: (src) => element("svg", src), h_flex: () => element(),
     checking: () => false, settings: () => { reads.settings++; return {}; }, run() {}, spaces: () => [], panes: () => [],
-    shared: (k) => { if (k === "t3.spaceIcons") reads.icons++; return state[k]; }, setShared: (k, v) => { state[k] = v; },
+    shared: (k) => { if (k === "t3.spaceIcons") reads.icons++; if (k === "t3.checkouts") reads.checkouts++; return state[k]; }, setShared: (k, v) => { state[k] = v; },
     Buffer, createHash: require("node:crypto").createHash, Date, ...host,
   });
   const src = ["store.js", "color.js", "space-arrival.js", "project.js"].map((f) => kit.strip(fs.readFileSync(path.join(__dirname, f), "utf8"))).join("\n");
-  vm.runInContext(src + "\nglobalThis.project = { projectMark, placeOf, monogramColor, monogram, linkedIcon, lookUpAll };", context);
+  vm.runInContext(src + "\nglobalThis.project = { projectMark, spaceTint, placeOf, monogramColor, monogram, linkedIcon, lookUpAll };", context);
   return { ...context.project, state, reads, context };
 }
 const t = { background: "#000000", dim: "DIM" };
@@ -66,6 +66,27 @@ const t = { background: "#000000", dim: "DIM" };
   // The next draw's list is a new one, as panes() gives: what was found since shows.
   state["t3.spaceIcons"] = { ...state["t3.spaceIcons"], [JSON.stringify([null, "/work/0"])]: "cache/t3-icons/0.png" };
   assert.equal(projectMark("mods/t3-x", spaces[0], 16, t, [...ps], true).source, "cache/t3-icons/0.png");
+}
+
+// A worktree wears its main checkout's color and icon. Finding that checkout asks about every space, and Herdr cuts a draw off
+// at 50 ms: a draw reads the checkouts and the spaces once, whatever its rows, and starts no git of its own.
+{
+  const spaces = Array.from({ length: 20 }, (_, i) => ({ id: `s${i}`, name: `p${i}`, folder: `/w/${i}`, machine: null, tabs: [] }));
+  const key = (i) => JSON.stringify([null, `/w/${i}`]);
+  let listed = 0, gits = 0;
+  const { projectMark, spaceTint, reads, state } = load({
+    spaces: () => { listed++; return spaces; }, exec: async () => { gits++; return { code: 1, stdout: "", stderr: "" }; },
+  });
+  // The main checkout is the last space; the first is another repository's.
+  state["t3.checkouts"] = Object.fromEntries(spaces.map((_, i) => [key(i), i ? { common: "/w/19/.git", linked: i !== 19 } : { common: "/w/0/.git", linked: false }]));
+  state["t3.spaceTint"] = { s0: "#000000", s19: "#00a2c7", s3: "#f5b000" };
+  state["t3.spaceIcons"] = Object.fromEntries(spaces.map((_, i) => [key(i), i === 19 ? "cache/t3-icons/main.png" : null]));
+  const ps = [];
+  const rows = spaces.map((s) => [spaceTint(s, ps), projectMark("mods/t3-inbox", s, 16, t, ps, true).source]);
+  assert.deepEqual([rows[1], rows[3], rows[19]], [["#00a2c7", "cache/t3-icons/main.png"], ["#f5b000", "cache/t3-icons/main.png"], ["#00a2c7", "cache/t3-icons/main.png"]],
+    "its main checkout's, but for a color of its own");
+  assert.equal(rows[0][0], "#000000", "another repository's keeps its own");
+  assert.deepEqual({ checkouts: reads.checkouts, listed, gits }, { checkouts: 1, listed: 1, gits: 0 }, "what one draw of 20 rows asked of Herdr");
 }
 
 // A space's own icon, found as T3 finds it, replaces its monogram.
