@@ -1,7 +1,9 @@
 // Claude Code's plan usage at the foot of the sidebar: a bar per limit (5-hour, weekly, and a model's own weekly such as
 // Fable's) with its reset time.
-// Numbers come from the usage endpoint Claude Code's own /usage reads, with Claude Code's login from
-// ~/.claude/.credentials.json: only read, never refreshed (that could sign Claude Code out) and never stored.
+// The 5-hour and weekly numbers come with each answer an agent gets: Claude Code hands them to its status line, which keeps
+// them in ~/.claude/cache/rate-limits.json. The rest, a model's own numbers, come from the usage endpoint Claude Code's own
+// /usage reads, with Claude Code's login from ~/.claude/.credentials.json: only read, never refreshed (that could sign
+// Claude Code out) and never stored.
 // After the Command Center layout's cc-usage (github.com/digitaltracer/herdr-plugins), which reads the macOS Keychain.
 
 import { View, div, svg } from "gpui-kit";
@@ -9,13 +11,21 @@ import { v_flex, h_flex, Popup } from "gpui-base";
 import { detailsAt, detailsCard, detailsFor, detailsLine } from "./details.js";
 import { checking, home, readTextFile, run, theme } from "herdr";
 
-const EVERY = 3 * 60_000, MAX_WAIT = 15 * 60_000;
+const EVERY = 60 * 60_000, RETRY = 3 * 60_000, MAX_RETRY = 15 * 60_000;
+// Undocumented, as seen: a 429's Retry-After counts an hour from the last ask, even a refused one, and Claude Code's own
+// usage read fails meanwhile. Herdr's fetch hands over no headers, so wait out the hour, with some slack.
+const LIMITED = 70 * 60_000;
 // A limit's row: its name, bar and reset line (about 41px) with room around it, so neighbours don't run together.
 const ROW = 56, HEAD = 22, PAD = 20;
 const clamp = (n) => Math.max(0, Math.min(100, Number(n)));
 const ms = (v) => (typeof v === "number" ? (v < 1e12 ? v * 1000 : v) : v ? Date.parse(v) : null);
-// The endpoint is rate-limited: after a failure, 3, 6, 12, then 15 minutes.
-const backoff = (failures) => Math.min(EVERY * 2 ** Math.max(failures - 1, 0), MAX_WAIT);
+const clockTime = (at) => new Date(at).toTimeString().slice(0, 5);
+
+// The two limits every model shares: their names in the status line's file, and their windows in minutes.
+const SHARED = { "5-hour": { key: "five_hour", minutes: 300 }, Weekly: { key: "seven_day", minutes: 10080 } };
+const statusLine = async () => {
+  try { return JSON.parse(await readTextFile(`${home()}/.claude/cache/rate-limits.json`)); } catch { return null; }
+};
 
 async function token() {
   const text = await readTextFile(`${home()}/.claude/.credentials.json`).catch(() => null);
@@ -31,7 +41,7 @@ async function usage() {
   });
   if (!res.ok) {
     const e = /** @type {Error & { limited?: boolean }} */ (new Error(res.status === 401 ? "Login expired: open Claude Code to renew it"
-      : res.status === 429 ? "Rate limited: trying again later" : `Usage unavailable (${res.status})`));
+      : res.status === 429 ? "Rate limited" : `Usage unavailable (${res.status})`));
     e.limited = res.status === 429;
     throw e;
   }
@@ -86,8 +96,8 @@ function resets(at) {
   return `resets on ${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()]} ${time}`;
 }
 
-// The last answer and when to ask next, kept across reloads (each install restarts the mod): a restart shows the numbers at
-// once and asks only when they're due, as the endpoint answers 429 to a burst of asks.
+// The last answer and when it came, kept across reloads (each install restarts the mod): a restart shows the numbers at once
+// and asks only when they're due.
 const SAVED = "claude-usage.saved";
 const saved = () => { try { return JSON.parse(localStorage.getItem(SAVED) ?? "null"); } catch { return null; } };
 
@@ -98,41 +108,67 @@ export default class ClaudeUsage extends View {
     this.error = s?.error ?? null;
     this.limited = Boolean(s?.limited);
     this.failures = s?.failures ?? 0;
-    this.next = s?.next ?? 0;
     this.last = s?.last ?? 0;
+    this.live = null;
     this.busy = false;
     // The hover card's state, as details.js keeps it.
     this.hovered = null;
     this.details = null;
     this.detailsOut = null;
     if (checking()) return;
-    if (Date.now() >= this.next) this.load(cx);
-    // Each minute: the reset times move on, and a due fetch goes out.
-    cx.timer.every(60_000, (cx) => { if (Date.now() >= this.next) this.load(cx); else cx.notify(); });
+    this.tick(cx);
+    cx.timer.every(60_000, (cx) => this.tick(cx));
   }
 
-  // A click asks again, at most twice a minute.
+  // Each minute: the reset times move on, the status line's numbers are read, and a due fetch goes out.
+  tick(cx) {
+    cx.spawn(async (cx) => { this.live = await statusLine(); cx.notify(); });
+    if (Date.now() >= this.due()) this.load(cx);
+  }
+
+  // The limits as last heard of, from the endpoint or the status line. A window that has run out is empty until either says
+  // otherwise.
+  limits() {
+    const shared = Object.entries(SHARED).map(([label, { key, minutes }]) => {
+      const asked = this.windows.find((w) => w.label === label), live = this.live?.[key];
+      if (!live || (asked?.at ?? 0) >= live.at) return asked;
+      const later = live.resetsAt - (asked?.resetsAt ?? 0);
+      if (later < -60_000) return asked;
+      // Within one window use only grows, and the endpoint may have counted use from elsewhere.
+      return later > 60_000 ? { label, minutes, used: clamp(live.used), resetsAt: live.resetsAt, parts: [] }
+        : { ...asked, used: Math.max(asked.used, clamp(live.used)) };
+    }).filter(Boolean);
+    return [...shared, ...this.windows.filter((w) => !(w.label in SHARED))]
+      .map((w) => w.resetsAt && w.resetsAt <= Date.now() ? { ...w, used: 0, resetsAt: null, parts: [] } : w);
+  }
+
+  // When to ask next. Any failure but a rate limit is retried after 3, 6, 12, then 15 minutes.
+  due() {
+    if (this.limited) return this.last + LIMITED;
+    return this.last + (this.failures ? Math.min(RETRY * 2 ** (this.failures - 1), MAX_RETRY) : EVERY);
+  }
+
+  // A click asks again, at most twice a minute and never during a rate limit.
   load(cx, forced = false) {
     const now = Date.now();
-    if (this.busy || (forced && now - this.last < 30_000)) return;
+    if (this.busy || (forced && now < (this.limited ? this.due() : this.last + 30_000))) return;
     this.busy = true;
     cx.spawn(async (cx) => {
       try {
-        this.windows = await usage();
+        const at = Date.now();
+        this.windows = (await usage()).map((w) => ({ ...w, at }));
         this.error = null;
         this.limited = false;
         this.failures = 0;
-        this.next = Date.now() + EVERY;
       } catch (e) {
         // The numbers it had stay up: a failure says so beside them.
         this.failures++;
         this.error = e?.message ?? String(e);
         this.limited = Boolean(e?.limited);
-        this.next = Date.now() + backoff(this.failures);
       }
       this.last = Date.now();
       this.busy = false;
-      localStorage.setItem(SAVED, JSON.stringify({ windows: this.windows, error: this.error, limited: this.limited, failures: this.failures, next: this.next, last: this.last }));
+      localStorage.setItem(SAVED, JSON.stringify({ windows: this.windows, error: this.error, limited: this.limited, failures: this.failures, last: this.last }));
       cx.notify();
     });
   }
@@ -141,8 +177,9 @@ export default class ClaudeUsage extends View {
     const t = theme();
     // The block fits its rows: a limit that appears or goes resizes it.
     // No title: only a line for an error or the first load, and only while there is one.
-    const note = this.error ?? (this.windows.length ? null : "Loading Claude usage…");
-    const height = PAD + (note ? HEAD : 0) + this.windows.length * ROW;
+    const limits = this.limits();
+    const note = this.limited ? `Rate limited: next try at ${clockTime(this.due())}` : this.error ?? (limits.length ? null : "Loading Claude usage…");
+    const height = PAD + (note ? HEAD : 0) + limits.length * ROW;
     if (!checking() && height !== this.height) {
       this.height = height;
       cx.spawn(async () => { run("layout.resize", { id: "claude-usage", px: height }); });
@@ -167,7 +204,7 @@ export default class ClaudeUsage extends View {
           `${p.word[0].toUpperCase()}${p.word.slice(1)} · ${Math.round(100 - p.elapsed)}% of the window left`),
         w.resetsAt && detailsLine(t, icon("clock"), resetsCard(w.resetsAt)),
         ...parts.map((part) => detailsLine(t, div().size(8).mx(2).flex_none().rounded(4).bg(t.accent), `${part.name}: ${Math.round(part.used)}% of the weekly limit`)),
-        detailsLine(t, icon("rotate-cw"), "Click to refresh"),
+        !this.limited && detailsLine(t, icon("rotate-cw"), "Click to refresh"),
       ]).ml(10);
       const hover = (on, cx) => {
         if (on) { this.hovered = key; detailsFor(this, key, cx); }
@@ -201,6 +238,6 @@ export default class ClaudeUsage extends View {
       .on_click((_e, cx) => this.load(cx, true))
       .when(Boolean(note), (el) => el.child(h_flex().h(HEAD).px(8).items_center().min_w(0).text_size(10.5)
         .child(div().min_w(0).truncate().text_color(this.error && !this.limited ? t.blocked : t.dim).child(note))))
-      .children(this.windows.map((w, n) => bar(w, `claude-${n}`)));
+      .children(limits.map((w, n) => bar(w, `claude-${n}`)));
   }
 }
