@@ -269,5 +269,42 @@ const t = { background: "#000000", dim: "DIM" };
     assert.ok(published.length <= 2, `${published.length} publications, one per machine at most`);
   }
 
+  // On a Windows computer PowerShell does that look (windows.js). Run for real: the same icon wins as elsewhere, whatever the
+  // folder is called, and its copy is the image byte for byte, with nothing left beside it.
+  if (process.platform !== "win32") console.log("SKIP the icon look through PowerShell: not on Windows");
+  else {
+    const root = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "t3-project-")), app = path.join(root, "app");
+    const { execFile, execFileSync } = require("node:child_process");
+    const image = (name) => Buffer.concat([Buffer.from(name), Buffer.from(Array.from({ length: 256 }, (_, i) => i))]);
+    const projects = [
+      { name: "it's [a] projekt å", from: "src/deep", icons: ["favicon.ico", "favicon.svg"], want: "favicon.svg" },
+      { name: "linked", from: "", icons: ["web/logo.png", "web/favicon.png"], page: `<link rel="icon" href="logo.png">`, want: "web/logo.png" },
+      { name: "flutter", from: "", icons: ["web/favicon.png"], want: "web/favicon.png" },
+      { name: "bare", from: "", icons: [], want: null },
+    ];
+    try {
+      for (const { name, from, icons, page } of projects) {
+        const top = path.join(root, name);
+        for (const dir of [from, "web"]) fs.mkdirSync(path.join(top, dir), { recursive: true });
+        execFileSync("git", ["init", "-q", top]);
+        for (const icon of icons) fs.writeFileSync(path.join(top, icon), image(icon));
+        if (page) fs.writeFileSync(path.join(top, "web/index.html"), page);
+      }
+      const { lookUpAll: look } = load({
+        appHome: () => app,
+        fs: { exists: async (p) => fs.existsSync(p), mkdir: fs.promises.mkdir, writeFile: fs.promises.writeFile, unlink: fs.promises.unlink },
+        readTextFile: (p) => fs.promises.readFile(p, "utf8").catch(() => null),
+        exec: (cmd, args, { cwd } = {}) => new Promise((done, fail) => execFile(cmd, args, { cwd, windowsHide: true }, (e, stdout, stderr) =>
+          typeof (e?.code ?? 0) === "number" ? done({ code: e?.code ?? 0, stdout, stderr }) : fail(e))),
+      });
+      const kept = [...await look(null, projects.map(({ name, from }) => path.join(root, name, from)))];
+      assert.deepEqual(kept.map((icon) => icon && [path.extname(icon), fs.readFileSync(path.join(app, icon), "latin1")]),
+        projects.map(({ want }) => want && [path.extname(want), image(want).toString("latin1")]));
+      assert.deepEqual(fs.readdirSync(path.join(app, "cache/t3-icons")).sort(), kept.filter(Boolean).map((icon) => path.basename(icon)).sort());
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  }
+
   console.log("ok: a space's monogram, icon and place, read once for a draw's list of panes.");
 })().catch((e) => { console.error(e); process.exitCode = 1; });
