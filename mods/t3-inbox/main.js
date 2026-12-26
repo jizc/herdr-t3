@@ -8,6 +8,7 @@ import { modStatus, programOf } from "./name.js";
 import { descendants, ownStatus, stillSettled, terminalByAddress } from "./tree.js";
 import { inboxFacts } from "./facts.js";
 import { inboxWorktrees } from "./worktree.js";
+import { promptCache } from "./prompt-cache.js";
 import { stopsInit, stopsEnd, focusRoot, enter } from "./focus.js";
 import { FIRST, trackInboxRows, inboxInView, inboxFields, inboxSections } from "./row-model.js";
 import { DAY, initCustom, customView } from "./snooze.js";
@@ -333,6 +334,9 @@ export default class Inbox extends View {
       const turned = !withHome && active && viewing(a) && running(a) && ["idle", "done"].includes(this.changed[a.address]?.s);
       if (woke || (!withHome && (failed(a) || turned))) this.setLabelDue("snoozed", a.address, "", cx);
     }
+    // Running ones too: work renews the cache, so one that drains is stuck.
+    const cacheOf = (a) => promptCache(term.get(a.address), now);
+    const warmUntil = (a) => { const cache = cacheOf(a); return cache && cache.state !== "cold" ? cache.expires : Infinity; };
     const tabs = new Map(sp.flatMap((s) => s.tabs.map((c) => [c.id, c])));
     this.track(every.map((a) => ({
       address: a.address, s: state(a) === "blocked" ? "blocked" : running(a) ? "working"
@@ -345,7 +349,7 @@ export default class Inbox extends View {
       changed: state(a) === ownStatus(a.status, a.address, all) ? tabs.get(a.tab)?.changed_at : null,
     })), all, now, cx);
     const sections = inboxSections(every.map((a) => ({ a, address: a.address, settledAt: settledAt(a), hidden: hidden(a),
-      working: working(a), viewing: viewing(a), since: since(a), begun: begun(a), napUntil: napUntil(a), blocked: state(a) === "blocked" })),
+      working: working(a), viewing: viewing(a), since: since(a), begun: begun(a), napUntil: napUntil(a), warmUntil: warmUntil(a), blocked: state(a) === "blocked" })),
       { scope, pins, workOpen: this.workOpen, napOpen: this.napOpen, open: this.open, limit: this.limit });
     const { pinned, out, work, nap, put, busyRows, napRows, rows, next } = sections;
     // A menu whose card went (snoozed, gone) or now needs the person closes, as T3's.
@@ -358,7 +362,7 @@ export default class Inbox extends View {
     }
     if (publish) this.publishRows(inboxMode, [...pinned, ...out, ...busyRows], [...napRows, ...rows], inView,
       [...pinned, ...out, ...work, ...nap, ...put]);
-    return { now, all, ps, sp, f, every, inView, inboxMode, scope, term, pins, wake, facts, ...fields, ...sections };
+    return { now, all, ps, sp, f, every, inView, inboxMode, scope, term, pins, wake, facts, cacheOf, warmUntil, ...fields, ...sections };
   }
 
   // `cards` lead the rows, and say how many: the tab bar's Settle goes on to the next of them (the layout's after_away option).

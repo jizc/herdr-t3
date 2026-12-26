@@ -16,6 +16,7 @@
 | 布局选项 | 人在 Settings › Look 选的偏好 | 读 `layoutOptions()` 的 mod | 更新也保留（`settings.json` 的 `layouts["herdr-t3"]`） | `after_away`、`home` |
 | 用户文件夹 | 用户放进来的文件，和由它们生成的缓存 | 读它的 mod，以及用户本人 | 直到用户删除 | `<appHome>/asciicn-wallpaper/*.ans` |
 
+- `claude.cache=<到期 ms>:<有效期 ms>:<冷却后要重写的 token 数>` 是 agent 的 prompt cache，由 Claude Code 的状态栏命令在布局之外写到自己的终端（`HC_TERMINAL_ID`），没有缓存时清除；Inbox 只读（`prompt-cache.js`）。
 - **终端标签**只经 `shared/labels.js` 的 `writeLabel` 写：它统一报错（`Couldn't update the agent`），返回是否写成；`quiet` 用于会重试的写入，只在第一次失败时提示。
 - **内存**里的记忆在代码注释里写明「只记本次运行」，必要时附 `shortcut:` 说明何时改为持久。
 - `t3-tabs` 的 Clean up 确认范围（序号、待关窗格与终端地址、预计连带关闭的 space）只留在本次运行的内存中，下一次询问会使旧序号失效；确认时重核什么见 [dialogs](specs/dialogs.md#clean-up)。

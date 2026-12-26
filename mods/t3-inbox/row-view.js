@@ -35,7 +35,7 @@ function left(ms, now) {
 }
 
 export function inboxRowView(view, t, model, actions, drag) {
-  const { now, ps, sp, facts, state, viewing, running, woke, busy, pins, started, since, wake, hidden, napUntil, settledAt } = model;
+  const { now, ps, sp, facts, state, viewing, running, woke, busy, pins, started, since, wake, hidden, napUntil, settledAt, cacheOf } = model;
   const { settle, unsettle, away, pick, unpinRow } = actions;
   const { dragging, plan, verb, badge, swept, row, open, sweepFrom, justDropped } = drag;
   const zoom = Number(settings()?.zoom) || 1;
@@ -85,12 +85,23 @@ export function inboxRowView(view, t, model, actions, drag) {
     openMenu(view, a.mod ? "pane" : "agent", a.mod ? { pane: a.pane } : { address: a.address }, cx, menuMod);
   });
   const gitMark = () => svg("mods/t3-inbox/icons/git-branch.svg").size(12).flex_none().text_color(t.muted);
+  // Hot to cold, and how soon: green, yellow, red, then blue.
+  const CACHE = { warm: t.ansi2, cooling: t.ansi3, ending: t.ansi1, cold: t.ansi4 };
+  const cacheIcon = (cache, size) => svg(cache.state === "cold" ? "mods/t3-inbox/icons/snowflake.svg" : "mods/t3-inbox/icons/flame.svg")
+    .size(size).flex_none().text_color(CACHE[cache.state]);
+  const cacheMark = (a, cache, ghost) => h_flex().when(!ghost, (el) => el.id(`cache-${a.address}`)).gap(3).flex_none().items_center().text_size(12)
+    .text_color(CACHE[cache.state])
+    .child(cacheIcon(cache, 14)).when(cache.state !== "cold", (el) => el.child(left(cache.expires, now)));
+  const cacheText = (cache) => {
+    const size = cache.tokens ? ` · ${Math.max(1, Math.round(cache.tokens / 1000))}k tokens` : "";
+    return cache.state === "cold" ? `Prompt cache is cold${size}` : `Prompt cache warm for ${left(cache.expires, now)}${size}`;
+  };
   // A row's details, as T3's thread card: on the row's right from its top. A 1px anchor just outside its top right corner, as
   // a Popup hangs from its trigger's bottom left; clamped at the window's bottom the card slides up and still clears the row.
   // A control lit in the row speaks for itself instead, as T3's group lets one tooltip up at a time: the card fades, up clear until the pointer goes.
   // The whole corner holds it, so the gap between two controls doesn't flash it.
   const details = (a) => {
-    const { machine, branch, hasError } = facts(a), pic = programIcon(a.program, 12, t.muted);
+    const { machine, branch, hasError } = facts(a), pic = programIcon(a.program, 12, t.muted), cache = cacheOf(a);
     const up = view.details === a.address || view.detailsOut === a.address;
     return Popup.new(`details-${a.address}`, div()).absolute().top(-1).right(-1).size(1)
       .when(up && !view.napMenu && !dragging && !view.sweep?.moved, (pop) => pop.content(detailsCard(view, t, a.address, title(a), [
@@ -98,6 +109,7 @@ export function inboxRowView(view, t, model, actions, drag) {
         machine && detailsLine(t, svg("mods/t3-inbox/icons/server.svg").size(12).flex_none().text_color(t.muted), machine),
         branch && detailsLine(t, gitMark(), branch),
         pic && detailsLine(t, div().flex_none().opacity(0.6).child(pic), a.program.name),
+        cache && detailsLine(t, cacheIcon(cache, 12), cacheText(cache)),
         hasError && h_flex().gap(8).items_center().text_color(t.ansi1).child(statusMark("mods/t3-inbox", t, "error")).child("Error occurred"),
       ], { hide: Boolean(view.hot) || view.detailsHold === a.address }).ml(4)));
   };
@@ -130,7 +142,7 @@ export function inboxRowView(view, t, model, actions, drag) {
     const linked = checkouts.get(fact, !ghost);
     if (branch && !ghost) pullPlaces.push(fact);
     const pull = branch ? knownPull(fact) : null;
-    const pic = programIcon(a.program, 14, t.muted);
+    const pic = programIcon(a.program, 14, t.muted), cache = cacheOf(a);
     // Snooze is offered for anything not needing the person, working too, as T3's. A failed turn counts as needing them
     // here, and a mod pane has no terminal to hold the label.
     const canNap = !ghost && !a.mod && st !== "blocked", menu = canNap && view.napMenu === a.address;
@@ -139,7 +151,8 @@ export function inboxRowView(view, t, model, actions, drag) {
     const over = !dragging && !view.sweep?.moved && (menu || view.hovered === a.address || within(view, [`card-${a.address}`, `unpin-${a.address}`, `settle-${a.address}`, `snooze-${a.address}`, `woke-${a.address}`]));
     // As T3's rows: what you're on or what wants you leads; the rest recede until hovered, in color only so nothing reflows.
     const leads = on || ghost || st === "blocked" || st === "done" || woke(a);
-    const marks = machine || pic ? h_flex().gap(4).flex_none().items_center()
+    const marks = machine || pic || cache ? h_flex().gap(4).flex_none().items_center()
+      .when(Boolean(cache), (el) => el.child(cacheMark(a, cache, ghost)))
       .when(Boolean(machine), (el) => el.child(div().when(!ghost, (m) => m.id(`machine-${a.address}`).accessibility_label(`On ${machine}`))
         .flex_none().child(svg("mods/t3-inbox/icons/server.svg").size(14).text_color(t.dim))))
       .when(Boolean(pic), (el) => el.child(div().flex_none().opacity(0.6).child(pic))) : null;

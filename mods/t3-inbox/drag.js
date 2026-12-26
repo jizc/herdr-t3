@@ -11,7 +11,7 @@ import { setPinned } from "./pins.js";
 import { alpha } from "./color.js";
 
 export function inboxDrag(view, t, model, actions) {
-  const { list, pins, pinned, put, out, busy, hidden, settledAt, working, since, state, viewing, napUntil, wake, napRows } = model;
+  const { list, pins, pinned, put, out, busy, hidden, settledAt, working, since, state, viewing, napUntil, wake, napRows, warmUntil } = model;
   const { settle, unsettle, unpinRow, go } = actions;
   const zoom = Number(settings()?.zoom) || 1;
   // Dragging, as T3's sidebar (Sidebar.drag.ts, Sidebar.pointer.ts): a press and a 6px move lifts a row, which follows the pointer
@@ -46,8 +46,8 @@ export function inboxDrag(view, t, model, actions) {
     // Busy work can't be settled (new work brings it straight back); out of Pinned it joins the Working shelf.
     if (busy(lifted)) return to.section === "settled" ? null : { section: "active", gap: null };
     if (to.section === "settled") return { section: "settled", gap: !view.open ? null : others(put)[0]?.address ?? "head-settled" };
-    const recent = (a) => ({ address: a.address, since: since(a), blocked: state(a) === "blocked" });
-    const rest = others(out), at = from === "settled" ? 0 : rest.filter((x) => byCard(recent(x), recent(lifted)) < 0).length;
+    const recent = (a) => ({ address: a.address, since: from === "settled" && a === lifted ? model.now : since(a), warmUntil: warmUntil(a), blocked: state(a) === "blocked" });
+    const rest = others(out), at = rest.filter((x) => byCard(recent(x), recent(lifted)) < 0).length;
     return { section: "active", gap: !rest.length ? "head-active" : rest[at]?.address ?? "end-active" };
   })();
   const target = dragging ? d.target?.section ?? null : null;

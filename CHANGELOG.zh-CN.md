@@ -2,6 +2,10 @@
 
 [English](CHANGELOG.md) · 中文
 
+## 2026-12-26
+
+- Inbox 卡片会显示它的 agent 的 prompt cache 还能保温多久：火焰图标加剩余时间（`42m`），先是绿色，剩一半时变黄，最后五分之一变红，冷却后换成蓝色雪花。Active 卡片按它排序：需要你的卡片之后，最快冷却的排最前，已冷却的按返回时间排在后面。在此之前回复会从缓存读取对话，之后则要全部重写。鼠标停在卡片上可看涉及多少 token。Working 卡片也显示：缓存一直在流失，可能是子 agent 卡住了。需要 Claude Code 的状态栏命令写入 `claude.cache` 标签（见 `docs/internals/storage.md`）。
+
 ## 2026-12-24
 
 - worktree 较多时，Inbox 不再显示 “This view could not be re-rendered … interrupted”。worktree 沿用主检出的颜色和图标，查找主检出时每一行都会重新读取所有 space，占去 Herdr 绘制时限的大半。现在每次绘制只查找一次，背后的 git 命令在绘制之后逐个运行。

@@ -739,6 +739,17 @@ test("a card waiting on the person leads the cards, however long it has waited; 
   assert.deepEqual(g.active(), ["Stuck", "P", "Seen"]);
 });
 
+test("the cards go by whose prompt cache goes cold soonest, under one waiting on the person; cold ones follow by when they came back", () => {
+  const f = fixture(), minute = 60_000, start = f.now;
+  const cached = (address, left, status, ms) => {
+    f.add(address, status, ms);
+    f.terms.find((k) => k.address === address).labels = { "claude.cache": `${start + left * minute}:${60 * minute}:1000` };
+  };
+  cached("Fresh", 50, "done", 900); cached("Soon", 10, "idle", 100); cached("Cold", -5, "idle", 200); f.add("None", "idle", 800); cached("Stuck", 55, "blocked", 50);
+  f.render(start); assert.deepEqual(f.active(), ["Stuck", "Soon", "Fresh", "None", "Cold"]);
+  f.render(start + 11 * minute); assert.deepEqual(f.active(), ["Stuck", "Fresh", "None", "Cold", "Soon"]);
+});
+
 test("pinned agents skip the grace: unpinned right after stopping, it's in Active", () => {
   const f = fixture(), a = f.add("A", "working"); f.pins = ["A"]; f.mod.workOpen = true;
   f.render(); a.status = "idle"; f.render(1100);
@@ -1166,6 +1177,19 @@ test("compact Search drops the Worktree queue and ignores late checkout results"
   f.render(); f.flush();
   assert.ok(calls[2].args.includes("rev-parse"), "the card asks again when shown");
   assert.equal(calls[2].cwd, "/linked");
+});
+
+test("a card counts its prompt cache down to cold, a working one too, whose stuck sub-agent lets it drain", () => {
+  for (const status of ["idle", "working"]) {
+    const f = fixture(), minute = 60_000; f.add("A", status); f.mod.workOpen = true;
+    f.terms.find((k) => k.address === "A").labels = { "claude.cache": `${f.now + 60 * minute}:${60 * minute}:182000` };
+    const start = f.now, mark = () => find(f.tree, "cache-A");
+    f.render(start + 15 * minute);
+    assert.deepEqual(texts(mark()), ["45m"]);
+    f.render(start + 61 * minute);
+    assert.ok(mark(), "a cold cache still shows");
+    assert.deepEqual(texts(mark()), []);
+  }
 });
 
 test("remote machine names stay in hover details; only Inbox cards carry a mark", () => {

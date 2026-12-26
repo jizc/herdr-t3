@@ -2,6 +2,10 @@
 
 English · [中文](CHANGELOG.zh-CN.md)
 
+## 2026-12-26
+
+- An Inbox card shows how long its agent's prompt cache stays warm: a flame and the time left (`42m`), green, then yellow for the last half and red for the last fifth, and a blue snowflake once it's cold. Active cards go by it: after those that need you, the soonest to go cold comes first, and cold ones follow by when they came back. A reply before then reads the conversation from the cache; one after it writes it all again. Hover the card for how many tokens that is. Working cards show it too: one whose cache drains may have a stuck sub-agent. Shown for Claude Code when its status line writes the `claude.cache` label (`docs/internals/storage.md`).
+
 ## 2026-12-24
 
 - With many worktrees, the Inbox no longer shows "This view could not be re-rendered … interrupted". Finding the main checkout whose color and icon a worktree wears took most of Herdr's render limit: every row read every space again. It is now done once per draw, and the git commands behind it run one at a time, after the draw.

@@ -17,8 +17,9 @@ const BUSY = new Set(["working", "blocked"]);
 // The last word when times tie, so the order doesn't follow the order the data came in.
 const byAddress = (x, y) => x.address.localeCompare(y.address);
 const byRecent = (x, y) => y.since - x.since || byAddress(x, y);
-// The cards: one waiting on the person first, however long it has waited; the rest by when each came back.
-export const byCard = (x, y) => Number(y.blocked) - Number(x.blocked) || byRecent(x, y);
+// The cards: one waiting on the person first, however long it has waited; then a warm prompt cache, the soonest to go cold
+// first (Infinity: cold, or none known); the rest by when each came back.
+export const byCard = (x, y) => Number(y.blocked) - Number(x.blocked) || (x.warmUntil === y.warmUntil ? 0 : x.warmUntil - y.warmUntil) || byRecent(x, y);
 
 // Takes each agent's state as working, blocked or idle (done counts as idle: looking at it isn't news).
 // A run's place in Working is when it started, as T3's: a pause for the person, or a stop that goes on within the grace, is the

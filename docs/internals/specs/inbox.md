@@ -32,6 +32,11 @@ Geometry, constants and edge rules of the Inbox sidebar (`t3-inbox`) and its Sno
 - The blocked corner says Failed for the card's own terminal error, or Approval / Input for its own current `blocked` report with kind `permission` / `question`. Otherwise it says Needs you. The corner is display only; the existing tree rules still govern attention, Settle and Snooze.
 - Hover details say Error occurred if the card's own current error report has a message, as in T3's generic error notice. They do not show report text.
 
+### Prompt cache
+
+- Cards lead their marks with the agent's prompt cache, from the `claude.cache` label: a 14px flame and the time left in `ansi2` (green), `ansi3` (yellow) for the last half of its lifetime, `ansi1` (red) for the last fifth, and an `ansi4` (blue) snowflake with no text once cold. Working cards show it too: work renews the cache, so one that drains has likely stopped (a stuck sub-agent). It doesn't change Working's order. The minute tick moves it on.
+- Hover details add a line with the time left and the tokens a cold reply writes again. Slim rows show it only there.
+
 ### Checkout context
 
 - Full cards with a branch look up their own terminal pane's live working directory. Show the icon only for a verified linked checkout. Its tooltip alone says `Worktree: <checkout directory name> (<branch>)`, matching T3's path formatting. A branchless checkout has no Worktree row or tooltip; slim rows retain ordinary details.
@@ -45,7 +50,7 @@ Geometry, constants and edge rules of the Inbox sidebar (`t3-inbox`) and its Sno
 
 ## Ordering
 
-- Active: blocked first whatever their age, then by when the work returned to the person, ties by address.
+- Active: blocked first whatever their age, then those with a warm prompt cache, soonest to go cold first, then the rest by when the work returned to the person, ties by address. A card whose cache goes cold drops to the rest.
 - Working: by run start. Settled: by Settle time. Snoozed: soonest wake first.
 - A finished run stays in Working for 2s, so quick continuations don't flicker. Blocked leaves at once; pinned and settled agents skip the grace.
 - Looking at a card never reorders it.
@@ -55,7 +60,7 @@ Geometry, constants and edge rules of the Inbox sidebar (`t3-inbox`) and its Sno
 - The standalone `t3-inbox.settle` command reads the current Inbox model when it arrives, even before the first draw. It targets the card in view then: Un-settle if settled, Settle if finished, no Settle while busy. Button and drag actions still target their own rows. The layout's key stays with `t3-tabs` so it also works with the sidebar hidden.
 - Settle is offered on hover of any finished card, pinned ones too. It removes the pin, writes the terminal label (`settled=<ms>:<turn>`, see [storage](../storage.md)) and moves the agent into Settled.
 - A Settle waiting for the core's echo can't be lifted or settled again.
-- Explicit returns go to the top of Active: the Settle key on a settled viewed agent, the Un-settle arrow, dragging it out. Clearing the label any other way keeps its place.
+- Explicit returns count as just returned, so they go to the top of Active, below blocked cards and warm prompt caches (one with a warm cache takes its place among those): the Settle key on a settled viewed agent, the Un-settle arrow, dragging it out. Clearing the label any other way keeps its place.
 - Undo restores the old position, labels and original pin position, keeping pins added since. A refused Settle also puts its pin back.
 
 ## Pins
@@ -108,7 +113,7 @@ Geometry, constants and edge rules of the Inbox sidebar (`t3-inbox`) and its Sno
 ## Snooze lifecycle
 
 - At confirmation, recheck the agent and its descendants. A blocked tree stays in view. Snooze writes a wake timestamp (`snoozed=<wake-ms>`) and puts a viewed agent away.
-- The agent wakes where it was; if a run finished while snoozed, it returns to the top of Active. It carries `Woke` until viewed or clicked with Inbox selected in an active window; a background window can't consume it. A working agent can show `Working` and `Woke` together.
+- The agent wakes where it was; if a run finished while snoozed, it returns to Active as just finished. It carries `Woke` until viewed or clicked with Inbox selected in an active window; a background window can't consume it. A working agent can show `Working` and `Woke` together.
 - A blocked report shows it with its attention label for a while without removing the label; answering hides it again.
 - Failure in its tree, a new turn given in view, Wake, pin or Settle clears the label. A pinned snooze keeps the pin underneath and returns to it on wake. Undo of Settle restores a snooze only if it hasn't expired.
 
