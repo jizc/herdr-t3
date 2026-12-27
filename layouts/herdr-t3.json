@@ -176,6 +176,27 @@
                       }
                     ]
                   },
+                  {
+                    "id": "assistant-panel",
+                    "type": "column",
+                    "hidden": true,
+                    "size": { "weight": 1 },
+                    "min": 420,
+                    "background": "background",
+                    "radius": 8,
+                    "resizable": false,
+                    "children": [
+                      { "id": "assistant-top", "type": "block", "size": { "px": 200 }, "content": { "mod": "assistant", "props": { "part": "top", "at": "" } } },
+                      {
+                        "id": "assistant-body",
+                        "type": "row",
+                        "resizable": false,
+                        "children": [
+                          { "id": "assistant-side", "type": "block", "size": { "px": 440 }, "hidden": true, "content": { "mod": "assistant", "props": { "part": "side" } } }
+                        ]
+                      }
+                    ]
+                  },
                   { "id": "pc-doctor", "type": "block", "hidden": true, "size": { "px": 420 }, "min": 320, "max": 760, "content": { "mod": "pc-doctor" } }
                 ],
                 "padding": [0, 8],
@@ -196,7 +217,35 @@
               "type": "column",
               "children": [
                 { "id": "home-row", "type": "block", "size": { "px": 40 }, "window_drag": true, "content": { "mod": "t3-tabs", "props": { "part": "home" } } },
-                { "id": "home-surface", "type": "block", "content": { "tab": "active", "pane": { "background": "background", "lone": true } } }
+                {
+                  "id": "home-body",
+                  "type": "row",
+                  "gap": 8,
+                  "children": [
+                    { "id": "home-surface", "type": "block", "content": { "tab": "active", "pane": { "background": "background", "lone": true } } },
+                    {
+                      "id": "home-assistant-panel",
+                      "type": "column",
+                      "hidden": true,
+                      "size": { "weight": 1 },
+                      "min": 420,
+                      "background": "background",
+                      "radius": 8,
+                      "resizable": false,
+                      "children": [
+                        { "id": "home-assistant-top", "type": "block", "size": { "px": 200 }, "content": { "mod": "assistant", "props": { "part": "top", "at": "home-" } } },
+                        {
+                          "id": "home-assistant-body",
+                          "type": "row",
+                          "resizable": false,
+                          "children": [
+                            { "id": "home-assistant-side", "type": "block", "size": { "px": 440 }, "hidden": true, "content": { "mod": "assistant", "props": { "part": "side" } } }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
               ]
             }
           ]

@@ -144,7 +144,8 @@ function fixture(from, { hidden = false, buttons = false, home = "t3-home" } = {
     assert.deepEqual([view.type, view.active, view.children.map(c => c.id)], ["stack", "work-away", ["work-away", "work-home"]]);
     assert.deepEqual(node(root, "work-away").children.map(c => c.id), ["tabs-row", "work-body", "work-bottom-inset"]);
     const home = node(root, "work-home"), row = node(root, "home-row"), surface = node(root, "home-surface");
-    assert.deepEqual(home.children.map(c => c.id), ["home-row", "home-surface"]);
+    assert.deepEqual(home.children.map(c => c.id), ["home-row", "home-body"]);
+    assert.deepEqual(node(root, "home-body").children.map(c => [c.id, Boolean(c.hidden)]), [["home-surface", false], ["home-assistant-panel", true]], "the assistant's panel stands beside Home only once it is opened");
     assert.deepEqual([row.size, row.window_drag, row.content], [{ px: 40 }, true, { mod: "t3-tabs", props: { part: "home" } }]);
     assert.deepEqual(surface.content, { tab: "active", pane: { background: "background", lone: true } }, "no border, radius or gap");
   }

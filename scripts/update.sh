@@ -130,10 +130,12 @@ jq -e --slurpfile new "$staging/settings.new" '. == $new[0]' "$settings_input" >
 same_bytes() { cmp -s "$1" "$2"; }
 # t3-chrome writes two fields of the installed layout itself, fitted to the brand row: the macOS window buttons' height and the
 # sidebar's minimum (docs/internals/storage.md). Its new copy loads while this runs and writes them, which is no save of the
-# person's: the replacement takes the repo's values and it fits them again. A save is a difference in anything else.
+# person's: the replacement takes the repo's values and it fits them again. The assistant's docked terminal is such a write too
+# (mods/assistant/dock.js). A save is a difference in anything else.
 same_layout() {
   same_bytes "$1" "$2" && return 0
-  own='del(.traffic_lights[1]?) | (.. | objects | select(.id? == "sidebar")) |= del(.min)'
+  own='del(.traffic_lights[1]?) | (.. | objects | select(.id? == "sidebar")) |= del(.min)
+    | (.. | objects | select(.id? | strings | endswith("assistant-body")) | .children) |= map(select(.id | endswith("assistant-terminal") | not))'
   was=$(jq -cS "$own" "$1" 2>/dev/null) && now=$(jq -cS "$own" "$2" 2>/dev/null) && [ "$was" = "$now" ]
 }
 check_unchanged() {
