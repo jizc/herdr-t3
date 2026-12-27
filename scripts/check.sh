@@ -38,14 +38,14 @@ ts="--noUnusedLocals --noEmit --allowJs --checkJs --target ES2022 --module ES202
   --strictNullChecks false --noImplicitAny false --useUnknownInCatchVariables false --skipLibCheck"
 # The `herdr-app check` runs are independent (each writes only its own gpui-kit.d.ts and jsconfig.json): run them together, report in order.
 i=0 pids=
-for d in mods/t3-*/ mods/claude-usage/ mods/my-worktree/ extras/mods/*/; do
+for d in mods/t3-*/ mods/claude-usage/ mods/my-worktree/ mods/assistant/ extras/mods/*/; do
   i=$((i + 1))
   (herdr-app check "$d" >"$logs/app.$i" 2>&1; echo $? >"$logs/app.$i.rc") &
   pids="$pids $!"
 done
 wait $pids
 i=0
-for d in mods/t3-*/ mods/claude-usage/ mods/my-worktree/ extras/mods/*/; do
+for d in mods/t3-*/ mods/claude-usage/ mods/my-worktree/ mods/assistant/ extras/mods/*/; do
   i=$((i + 1))
   [ "$(cat "$logs/app.$i.rc")" = 0 ] || { echo "FAIL herdr-app check $d"; tail -20 "$logs/app.$i"; fail=1; }
   # gpui-kit.d.ts is the API `herdr-app check` just wrote.

@@ -25,7 +25,8 @@
   "divider": { "width": 1, "color": "border" },
   "terminal_menu": "t3-menu",
   "floating": [
-    { "id": "tabs-keys", "content": { "mod": "t3-tabs", "props": { "part": "keys" } }, "edge": "bottom", "align": "end" }
+    { "id": "tabs-keys", "content": { "mod": "t3-tabs", "props": { "part": "keys" } }, "edge": "bottom", "align": "end" },
+    { "id": "assistant-keys", "content": { "mod": "assistant", "props": { "part": "keys" } }, "edge": "bottom", "align": "end" }
   ],
   "children": [
     {
@@ -121,6 +122,7 @@
                   { "id": "tabs", "type": "block", "size": { "weight": 1 }, "window_drag": true, "content": { "mod": "t3-tabs" } },
                   { "id": "tabs-end", "type": "block", "size": { "px": 32 }, "window_drag": true, "content": { "mod": "t3-tabs", "props": { "part": "end", "block": "tabs-end" } } },
                   { "id": "actions", "type": "block", "size": { "px": 28 }, "window_drag": true, "content": { "mod": "t3-actions", "props": { "block": "actions", "details": true } } },
+                  { "id": "assistant-button", "type": "block", "size": { "px": 34 }, "window_drag": true, "content": { "mod": "assistant", "props": { "part": "button" } } },
                   { "id": "pc-doctor-button", "type": "block", "size": { "px": 34 }, "window_drag": true, "content": { "mod": "pc-doctor", "props": { "part": "button" } } },
                   { "id": "window-end", "type": "block", "size": { "px": 0 }, "window_drag": true, "content": { "mod": "t3-tabs", "props": { "part": "window", "block": "window-end" } } },
                   { "id": "tabs-end-inset", "type": "row", "size": { "px": 12 }, "window_drag": true, "children": [] }

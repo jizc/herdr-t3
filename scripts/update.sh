@@ -191,7 +191,7 @@ missing=$(printf '%s\n' "$used_mods" | while IFS= read -r m; do
   dir="$app/mods/$m"
   # A copied mod's main.js must come from the source, since rsync deletes stale installed files.
   case "$m" in
-    (t3-*|claude-usage|my-worktree) [ ! -d "$src/mods/$m" ] || dir="$src/mods/$m" ;;
+    (t3-*|claude-usage|my-worktree|assistant) [ ! -d "$src/mods/$m" ] || dir="$src/mods/$m" ;;
   esac
   case "$m" in
     (review|pulls-review) [ "$review_extra" = false ] || dir="$src/extras/mods/$m" ;;
@@ -217,7 +217,7 @@ if [ "$settings_changed" = true ]; then
   prepare_replacement "$staging/settings.new" "$staging/settings.old" "$settings_tmp"
 fi
 # One mod at a time: other t3-* folders in the app (yours, a test's) are left alone.
-for d in "$src"/mods/t3-*/ "$src"/mods/claude-usage/ "$src"/mods/my-worktree/; do n=${d%/}; copy_mod "$d" "$app/mods/${n##*/}/"; done
+for d in "$src"/mods/t3-*/ "$src"/mods/claude-usage/ "$src"/mods/my-worktree/ "$src"/mods/assistant/; do n=${d%/}; copy_mod "$d" "$app/mods/${n##*/}/"; done
 # The Review extra (pulls-review and review): config.json is the person's own, so it is never shipped or deleted.
 if [ "$review_extra" = true ]; then
   for m in pulls-review review; do copy_mod --exclude config.json "$src/extras/mods/$m/" "$app/mods/$m/"; done

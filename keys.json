@@ -98,6 +98,7 @@
     "alt-]": "t3-tabs.tab-next",
     "alt-[": "t3-tabs.tab-prev",
     "ctrl-shift-d": "layout.toggle:pc-doctor",
+    "ctrl-shift-a": "assistant.open",
     "alt-1": "t3-tabs.space:1",
     "ctrl-1": "t3-tabs.tab:1",
     "alt-2": "t3-tabs.space:2",
