@@ -132,6 +132,9 @@ ok cmp -s "$src/extras/themes/t3-code-dark.json" "$app/themes/t3-code-dark.json"
 is .open "$app/mods/pulls-review/config.json" herdr
 is .theme "$layout" win98
 is '[.. | objects | .focus? | objects | .color][0]' "$layout" accent
+# The assistant's own window has a home beside this one: it follows this one's theme, and its settings stay the person's (below).
+is .theme "$app-assistant/layouts/assistant.json" win98
+echo '{"zoom":2}' > "$app-assistant/settings.json"
 review_blocks='[.. | objects | select(.content?.mod? == "pulls-review")]'
 # The ordinary Review bar keeps its count-rendering mode and block props.
 is "$review_blocks" "$layout" "$(printf '%s\n' "$review" | jq -cS '[.]')"
@@ -181,6 +184,7 @@ jq --argjson legacy "$legacy" --argjson export "$export_block" '
 ' "$layout" > "$tmp/layout.json"
 mv "$tmp/layout.json" "$layout"
 update >/dev/null
+is .zoom "$app-assistant/settings.json" 2
 is "$review_blocks" "$layout" "$(printf '%s\n' "$legacy" | jq -cS '[.]')"
 is '(.. | objects | select(.content?.mod? == "t3-theme-export"))' "$layout" "$(printf '%s\n' "$export_block" | jq -cS .)"
 is '(.. | objects | select(.id? == "panel-body") | .active)' "$layout" review

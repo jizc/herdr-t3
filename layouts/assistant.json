@@ -1,0 +1,20 @@
+{
+  "id": "root",
+  "title": "Assistant",
+  "type": "column",
+  "resizable": false,
+  "children": [
+    { "id": "assistant-title", "type": "block", "size": { "px": 36 }, "window_drag": true, "content": { "mod": "assistant", "props": { "part": "title" } } },
+    { "id": "assistant-top", "type": "block", "size": { "px": 200 }, "content": { "mod": "assistant", "props": { "part": "top", "at": "" } } },
+    { "id": "assistant-body", "type": "row", "resizable": false, "children": [] }
+  ],
+  "floating": [
+    { "id": "assistant-keys", "content": { "mod": "assistant", "props": { "part": "keys" } }, "edge": "bottom", "align": "end" }
+  ],
+  "terminal_menu": "t3-menu",
+  "toast": "assistant",
+  "background": "background",
+  "terminal_opacity": 0,
+  "terminal_padding": [8, 0],
+  "titlebar": "none"
+}

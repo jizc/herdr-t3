@@ -243,4 +243,23 @@ if [ "$settings_changed" = true ]; then
   settings_tmp=
 fi
 cp "$src/layouts/herdr-t3.svg" "$app/layouts/"
+
+# The assistant's own window is a second Herdr on the same terminals (mods/assistant/apart.js), with a home beside this one. It takes
+# this home's theme and terminal keys on each update; its settings start as this home's and are its own from then on, without the
+# sounds and the update checks the main window already has.
+own="$app-assistant"
+mkdir -p "$own/mods" "$own/layouts"
+for m in assistant t3-menu; do copy_mod "$src/mods/$m/" "$own/mods/$m/"; done
+# A theme picked in Herdr is kept in the layout's state, and overrides the layout's.
+theme=$(jq -c '.theme // empty' "$app/layouts/.state/herdr-t3.json" 2>/dev/null) || theme=
+[ -n "$theme" ] || theme=$(jq -c .theme "$layout")
+for t in "$app"/themes/*.json; do [ ! -f "$t" ] || { mkdir -p "$own/themes"; cp "$t" "$own/themes/"; }; done
+jq --argjson theme "$theme" 'if $theme then .theme = $theme else . end' "$src/layouts/assistant.json" > "$staging/own.json"
+cp "$staging/own.json" "$own/layouts/assistant.json"
+jq '{ global: ((.global // {}) | with_entries(select(.value | strings | startswith("app.zoom") or . == "app.settings"))),
+  "layout:assistant": ((."layout:herdr-t3" // {}) | with_entries(select(.value == "assistant.open"))), terminal: (.terminal // {}) }' "$keys" > "$staging/own.json"
+cp "$staging/own.json" "$own/keys.json"
+[ -f "$own/settings.json" ] || jq '.sounds.enabled = false | .updates = "off"' "$settings_input" > "$own/settings.json"
+[ -f "$own/shared.json" ] || printf '%s\n' '{ "layout": "assistant", "frame.welcomed": "finished" }' > "$own/shared.json"
+[ -f "$own/update-notes.json" ] || [ ! -f "$app/update-notes.json" ] || cp "$app/update-notes.json" "$own/"
 if [ -n "$key_changes" ]; then printf '%s\n' "$key_changes"; fi

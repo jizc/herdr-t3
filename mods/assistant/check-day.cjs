@@ -3,9 +3,9 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 
 const scope = vm.createContext({});
-vm.runInContext(`${fs.readFileSync(`${__dirname}/day.js`, "utf8").replace(/^export /gm, "")}\nthis.day = { items, mark, plain, isQuestion, greeting, known };`, scope);
+vm.runInContext(`${fs.readFileSync(`${__dirname}/day.js`, "utf8").replace(/^export /gm, "")}\nthis.day = { items, mark, archive, archiveDone, plain, isQuestion, greeting, known };`, scope);
 const same = (got, want, claim) => assert.deepEqual(JSON.parse(JSON.stringify(got)), want, claim);
-const { items, mark, plain, isQuestion, greeting, known } = scope.day;
+const { items, mark, archive, archiveDone, plain, isQuestion, greeting, known } = scope.day;
 
 const page = [
   "# Monday 4 January 2027", "", "## Plan", "",
@@ -24,6 +24,18 @@ for (const text of [page, page.replaceAll("\n", "\r\n")]) {
 }
 assert.equal(mark(page, "- [ ] something the assistant has rewritten", "done"), null, "a line that has changed since isn't written over");
 assert.equal(mark(page, "- [ ] not in the plan", "done"), null, "a box outside the plan isn't the plan's");
+
+for (const text of [page, page.replaceAll("\n", "\r\n"), page.slice(0, page.indexOf("## Brief"))]) {
+  const done = items(text)[2], away = archive(text, done.line, true), again = archive(away, items(away)[0].line, true);
+  same(items(away).map((i) => [i.state, i.archived]), [["open", false], ["going", false], ["note", false], ["done", true]], "a line is archived by itself, and the others stay");
+  same(items(again).map((i) => i.archived), [false, false, true, true], "the next one joins it");
+  same(items(archive(away, done.line, false)).filter((i) => i.archived), [], "and it can come back");
+  assert.ok(!archive(away, done.line, false).includes("### Archived"), "an empty archive leaves nothing behind");
+  assert.equal(away.split("## Brief")[1], text.split("## Brief")[1], "the rest of the page is untouched");
+}
+const all = archiveDone(mark(page, items(page)[0].line, "done"));
+same(items(all).map((i) => [i.state, i.archived]), [["going", false], ["note", false], ["done", true], ["done", true]], "all that is done goes at once, and what isn't stays");
+assert.equal(archive(page, "- [x] something the assistant has rewritten", true), null, "a line that has changed since isn't moved");
 
 assert.equal(plain("🗂️ Close [LineSorter#13](https://x.y/z)?"), "🗂️ Close LineSorter#13?", "the assistant hears the words, not the link");
 assert.equal(isQuestion("🗂️ Close [LineSorter#13](https://x.y/z)?"), true, "a question is answered yes or no");
