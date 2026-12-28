@@ -78,6 +78,7 @@ export default class Assistant extends View {
     if (command === "beside") return this.beside();
     // From a thread's menu, with the thread's address.
     if (command.startsWith("ask:")) { const to = await this.show(cx); if (to) cx.spawn((cx) => this.type(to, command.slice(4), cx)); return; }
+    if (command === "morning") { cx.spawn((cx) => this.morning(cx)); return; }
     if (command !== "open") return;
     const { show } = plan(terminals(), Date.now());
     if (show && inOwnWindow()) return showOther();
@@ -95,11 +96,30 @@ export default class Assistant extends View {
       if (next.show) this.go(next.show);
       else this.wanted = true;
     }
-    if (next.show) return next.show;
+    return next.show ?? this.start(next.end, cx);
+  }
+
+  // Windows says so at every unlock (scripts/morning.ps1 in the assistant's repo). The day's first one starts its session, so that the
+  // brief is on its way before anyone rings. Nothing opens, comes forward or takes the keyboard.
+  async morning(cx) {
+    if (inOwnWindow() || plan(terminals(), Date.now()).show) return;
+    // A PC that has just woken may not be online yet, and Claude would start without Linear, Slack and Sentry.
+    const online = () => exec("curl", ["-sI", "--max-time", "3", "https://api.anthropic.com"]).then((r) => r.code === 0, () => false);
+    for (let tries = 0; tries < 30 && !(await online()); tries++) await cx.sleep(2000);
+    const next = plan(terminals(), Date.now());
+    if (!next.show) await this.start(next.end, cx);
+  }
+
+  // One at a time: an unlock and a ring together get the same session.
+  start(end, cx) { return this.starting ??= this.begin(end, cx).finally(() => { this.starting = null; }); }
+
+  async begin(end, cx) {
     const label = `${LABEL}=${workday(Date.now())}`;
     const made = await core(["run", "--bg", "--keep", "--no-parent", "--cwd", FOLDER, "--label", label, "--", "claude", "Good morning"], `Couldn't start ${NAME}`);
     if (!made) return null;
-    for (const terminal of next.end) run("terminal.kill", { terminal });
+    // Until Herdr lists it, plan() would start another.
+    for (let tries = 0; tries < 50 && !terminals().some((t) => t.address === made.address); tries++) await cx.sleep(100);
+    for (const terminal of end) run("terminal.kill", { terminal });
     cx.spawn(async (cx) => {
       await cx.sleep(3000);
       if (terminals().some((t) => t.address === made.address && t.state === "live")) return;
