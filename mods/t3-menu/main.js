@@ -119,6 +119,9 @@ const placeItems = (folder, machine, github) => [
   ...(github ? [["View on GitHub", "github", { url: github }]] : []),
 ];
 
+// My work assistant (mods/assistant) gets the address in its prompt. Its own terminal has nothing to ask about.
+const askItems = (k) => k.labels?.["assistant.day"] ? [] : [["Ask assistant", `assistant.ask:${k.address}`, {}]];
+
 const terminalPane = (address) => panes().find((p) => p.terminal === address);
 
 // New tab goes through t3-tabs, which opens it and has the Inbox bar read it as something started there (`fresh`).
@@ -158,6 +161,7 @@ function agentItems(address, extra = {}) {
       ...(a?.pane_name ? [["Rename pane", "pane.rename", { pane: a.pane }]]
         : rename ? [[tabLeads >= 2 ? "Rename tab" : "Rename", "tab.rename", { id: a.tab }]] : []),
       ["Copy address", "copy", { text: address }],
+      ...askItems(k),
       ...(parent ? [[`Send back to ${parent.name || parent.address}`, "terminal.park", { terminal: address }]] : []),
     ],
     pane ? [["Close pane", "pane.close", { pane: pane.pane }]] : [],
@@ -195,7 +199,7 @@ function items(p, git, extra = {}) {
           : [],
         [
           ...(tabbed ? [["Rename pane", "pane.rename", { pane: tg.pane }]] : []),
-          ...(term ? [["Copy address", "copy", { text: term.address }]] : []),
+          ...(term ? [["Copy address", "copy", { text: term.address }], ...askItems(term)] : []),
           ...(term
             ? [
                 toProgram
@@ -257,7 +261,7 @@ function items(p, git, extra = {}) {
 // time, drawn as the card's menu draws them, with none.
 function menuIcon(command, label, args) {
   if (command === "snooze-preset" || command === "custom-snooze") return null;
-  const name = command === "copy" ? "copy" : command.startsWith("t3-tabs.settle") ? (label === "Settle" ? "check" : "undo") : command.startsWith("t3-tabs.pin:") ? "pin"
+  const name = command === "copy" ? "copy" : command.startsWith("assistant.ask:") ? "bell" : command.startsWith("t3-tabs.settle") ? (label === "Settle" ? "check" : "undo") : command.startsWith("t3-tabs.pin:") ? "pin"
     : command.startsWith("t3-tabs.unpin:") ? "pin-off" : command === "snooze" ? "alarm-clock" : command.startsWith("t3-tabs.wake:") ? "alarm-clock-off"
     : command.startsWith("t3-tabs.unread:") ? "circle-dot"
     : command === "icon" ? "image" : command === "icon.reset" ? "image-off" : command === "color" ? "palette" : command === "explorer" ? "folder"
