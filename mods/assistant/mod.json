@@ -1,5 +1,5 @@
 {
   "place": "none",
-  "title": "Assistant",
-  "palette": [{ "title": "Open the assistant", "command": "assistant.open", "words": "brief day bell" }]
+  "title": "Solan",
+  "palette": [{ "title": "Open Solan", "command": "assistant.open", "words": "assistant brief day bell" }]
 }

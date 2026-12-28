@@ -151,14 +151,14 @@ assert.deepEqual(choose({ tab: "space", target: { id: "s1" } }, "Close"), [["spa
     terms = [{ address: "t1", state: "live", turn: 2, labels }];
   };
   agent();
-  assert.deepEqual(labels(), ["Pin", "Settle", "Snooze", "Rename", "Copy address", "Ask assistant", "Close pane"]);
+  assert.deepEqual(labels(), ["Pin", "Settle", "Snooze", "Rename", "Copy address", "Ask Solan", "Close pane"]);
   assert.deepEqual(groups(), [0, 0, 0, 1, 1, 1, 2], "state, then names and copies, then Close pane: a rule between");
   agent({ status: "working" });
-  assert.deepEqual(labels(), ["Pin", "Snooze", "Rename", "Copy address", "Ask assistant", "Close pane"], "busy: no Settle");
+  assert.deepEqual(labels(), ["Pin", "Snooze", "Rename", "Copy address", "Ask Solan", "Close pane"], "busy: no Settle");
   agent({ status: "blocked" });
-  assert.deepEqual(labels(), ["Pin", "Rename", "Copy address", "Ask assistant", "Close pane"], "needing you: neither Settle nor Snooze");
+  assert.deepEqual(labels(), ["Pin", "Rename", "Copy address", "Ask Solan", "Close pane"], "needing you: neither Settle nor Snooze");
   agent({ status: "idle" });
-  assert.deepEqual(labels(), ["Pin", "Settle", "Snooze", "Mark unread", "Rename", "Copy address", "Ask assistant", "Close pane"], "idle with a completed turn: Mark unread in the state group");
+  assert.deepEqual(labels(), ["Pin", "Settle", "Snooze", "Mark unread", "Rename", "Copy address", "Ask Solan", "Close pane"], "idle with a completed turn: Mark unread in the state group");
   assert.deepEqual(groups(), [0, 0, 0, 0, 1, 1, 1, 2], "Mark unread belongs to the state group");
   assert.deepEqual(choose({ tab: "agent", target: { address: "t1" } }, "Mark unread"), [["t3-tabs.unread:t1", {}]]);
   {
@@ -209,26 +209,26 @@ assert.deepEqual(choose({ tab: "space", target: { id: "s1" } }, "Close"), [["spa
   assert.deepEqual(choose({ tab: "agent", target: { address: "t1" } }, "Pin"), [["t3-tabs.pin:t1", {}]]);
   assert.deepEqual(choose({ tab: "agent", target: { address: "t1" } }, "Close pane"), [["t3-tabs.close-pane:p1"]], "its pane, asking first");
   assert.deepEqual(choose({ tab: "agent", target: { address: "t1" } }, "Copy address"), [["clipboard", "t1"]]);
-  assert.deepEqual(choose({ tab: "agent", target: { address: "t1" } }, "Ask assistant"), [["assistant.ask:t1", {}]], "the assistant is asked about the agent it was opened on");
+  assert.deepEqual(choose({ tab: "agent", target: { address: "t1" } }, "Ask Solan"), [["assistant.ask:t1", {}]], "the assistant is asked about the agent it was opened on");
   agent({}, { "assistant.day": "2027-01-04" });
-  assert.ok(!labels().includes("Ask assistant"), "not about the assistant itself");
+  assert.ok(!labels().includes("Ask Solan"), "not about the assistant itself");
   agent();
   state["t3.pins"] = ["t1"];
   assert.equal(labels()[0], "Unpin");
   assert.deepEqual(choose({ tab: "agent", target: { address: "t1" } }, "Unpin"), [["t3-tabs.unpin:t1", {}]], "Unpin with its Undo");
   delete state["t3.pins"];
   list = "lists";
-  assert.deepEqual(labels(), ["Pin", "Rename", "Copy address", "Ask assistant", "Close pane"], "Settle and Snooze are the Inbox's");
+  assert.deepEqual(labels(), ["Pin", "Rename", "Copy address", "Ask Solan", "Close pane"], "Settle and Snooze are the Inbox's");
   list = "inbox";
   // A sub-agent kept in the tab beside its parent: no pin or rename of its own, and it can go back.
   agentList = [{ address: "t1", pane: "p1", tab: "b1", status: "working" }, { address: "t2", pane: "p2", tab: "b1", status: "done", focused: true }];
   paneList.push({ pane: "p2", tab: "b1", terminal: "t2" });
   terms = [{ address: "t1", name: "lead", state: "live", status: "working", labels: {} }, { address: "t2", parent: "t1", state: "live", status: "done", labels: {} }];
-  assert.deepEqual(JSON.parse(JSON.stringify(items({ tab: "agent", target: { address: "t2" } }, null).map((it) => it[0]).filter((l) => !where.has(l)))), ["Settle", "Snooze", "Copy address", "Ask assistant", "Send back to lead", "Close pane"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(items({ tab: "agent", target: { address: "t2" } }, null).map((it) => it[0]).filter((l) => !where.has(l)))), ["Settle", "Snooze", "Copy address", "Ask Solan", "Send back to lead", "Close pane"]);
   paneList.pop();
   // One with no pane (a sub-agent the parent still holds): only its address.
   terms = [{ address: "t1", state: "live", status: "working", labels: {} }, { address: "t3", parent: "t1", state: "live", status: "done", labels: {} }];
-  assert.deepEqual(JSON.parse(JSON.stringify(items({ tab: "agent", target: { address: "t3" } }, null).map((it) => it[0]).filter((l) => !where.has(l)))), ["Copy address", "Ask assistant", "Send back to t1"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(items({ tab: "agent", target: { address: "t3" } }, null).map((it) => it[0]).filter((l) => !where.has(l)))), ["Copy address", "Ask Solan", "Send back to t1"]);
   terms = [{ address: "t1", labels: {} }]; agentList = [];
 
   // Rename / Rename tab rules aligned with shared/name.js.
@@ -398,7 +398,7 @@ assert.deepEqual(choose({ tab: "space", target: { id: "s1" } }, "Close"), [["spa
   const box = { x: 100, y: 200, width: 212, height: 28 };
   const move = (m, i, position, bounds = box) => { calls = []; closed = []; row(m, i).handlers.on_mouse_move({ position, bounds }, cx); };
   let m = root();
-  // Pin, Settle, Snooze, Rename, Copy address, Ask assistant, Close pane: Snooze alone ends in T3's chevron.
+  // Pin, Settle, Snooze, Rename, Copy address, Ask Solan, Close pane: Snooze alone ends in T3's chevron.
   assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map((i) => row(m, i).items.at(-1).style.path ?? null), [null, null, "mods/t3-menu/icons/chevron-right.svg", null, null, null, null]);
   move(m, 2, { x: 150, y: 210 });
   elapse(99);
@@ -869,7 +869,7 @@ assert.deepEqual(choose({ tab: "space", target: { id: "s1" } }, "Close"), [["spa
   };
   const parkedContext = contextMenuFor("t9a"), paneContext = contextMenuFor("t9"), spaceTarget = target;
   const items = vm.runInContext("items", context);
-  assert.deepEqual(plain(items(parkedContext, null).map(it => it[0])), ["Copy address", "Ask assistant", "Send back to t9"], "a pane-less child gets no Close pane");
+  assert.deepEqual(plain(items(parkedContext, null).map(it => it[0])), ["Copy address", "Ask Solan", "Send back to t9"], "a pane-less child gets no Close pane");
   target = paneContext;
   const actionMenu = new context.Menu(); actionMenu.init(target, cx);
   const menuTree = actionMenu.render();

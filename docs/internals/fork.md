@@ -32,7 +32,7 @@
 
 ## `assistant`
 
-My work assistant, a Claude Code session in `D:\GitHub\jizc\assistant`. Its `docs/design.md` has the reasons.
+Solan, my work assistant: a Claude Code session in `D:\GitHub\jizc\assistant`. Its `docs/design.md` has the reasons. The name is only in what I read; folders, commands and labels say `assistant`.
 
 - **`hc run` starts it without Herdr's labels,** so Spaces and Inbox leave it out. The label `assistant.day` is how the mod finds it, and says which day it belongs to.
 - **Herdr takes a terminal's block out of the layout file when its program ends,** so `dock.js` writes one for each new session. `update.sh` knows that write isn't the person's.
@@ -42,7 +42,7 @@ My work assistant, a Claude Code session in `D:\GitHub\jizc\assistant`. Its `doc
 - **The plan's lines on the day's page are a format shared with the assistant's own `scripts/lib/plan.mjs`**, `### Archived` included. Change both.
 - **Every three minutes the mod runs the assistant's `scripts/news.mjs --refresh`,** which keeps what GitHub says of my PRs in its `.state`.
 - **Windows runs `assistant.morning` at every unlock,** through a scheduled task that the assistant's `scripts/morning.ps1` installs. The mod starts a session only when the day has none, and opens nothing.
-- **Ask assistant** in a thread's menu types with `hc keys`, as `hc send` always presses Enter. It waits while the session starts or has a question open, since keys would answer that.
+- **Ask Solan** in a thread's menu types with `hc keys`, as `hc send` always presses Enter. It waits while the session starts or has a question open, since keys would answer that.
 
 ## Layout and keys
 

@@ -119,8 +119,8 @@ const placeItems = (folder, machine, github) => [
   ...(github ? [["View on GitHub", "github", { url: github }]] : []),
 ];
 
-// My work assistant (mods/assistant) gets the address in its prompt. Its own terminal has nothing to ask about.
-const askItems = (k) => k.labels?.["assistant.day"] ? [] : [["Ask assistant", `assistant.ask:${k.address}`, {}]];
+// Solan, my work assistant (mods/assistant), gets the address in its prompt. Its own terminal has nothing to ask about.
+const askItems = (k) => k.labels?.["assistant.day"] ? [] : [["Ask Solan", `assistant.ask:${k.address}`, {}]];
 
 const terminalPane = (address) => panes().find((p) => p.terminal === address);
 

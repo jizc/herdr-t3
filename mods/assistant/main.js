@@ -10,7 +10,7 @@ import { button, ghostButton } from "./button.js";
 import { glow, tip } from "./tip.js";
 
 const FOLDER = "D:\\GitHub\\jizc\\assistant";
-const PERSON = "Jan Ivar", NAME = "Assistant";
+const PERSON = "Jan Ivar", NAME = "Solan";
 const dayPage = (day) => `${FOLDER}\\Days\\${day}.md`;
 const DAY = 86_400_000, NEWS_EVERY = 180_000;
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -247,8 +247,8 @@ export default class Assistant extends View {
     const icon = (id, name, label, command) => tip(this, t, id, label, ghostButton(this, t, id, { icon: `mods/assistant/icons/${name}.svg`, label, act: () => run(command) }), { below: true });
     return h_flex().w_full().h(TITLE).pl(16).pr(own ? 0 : 8).gap(8).items_center().text_size(12).text_color(t.muted)
       .child(svg("mods/assistant/icons/bell.svg").size(14).flex_none().text_color(t.accent))
-      .child(div().flex_none().text_size(13).font_semibold().text_color(t.foreground).child(`${greeting(now.getHours())}, ${PERSON}`))
-      .child(div().flex_1().min_w(0).truncate().child(`${WEEKDAYS[now.getDay()]} ${now.getDate()} ${MONTHS[now.getMonth()]}`))
+      .child(div().flex_none().text_size(13).font_semibold().text_color(t.foreground).child(NAME))
+      .child(div().flex_1().min_w(0).truncate().child(`${greeting(now.getHours())}, ${PERSON} · ${WEEKDAYS[now.getDay()]} ${now.getDate()} ${MONTHS[now.getMonth()]}`))
       .when(boxes.length > 0, (el) => el.child(div().flex_none().child(`${done} of ${boxes.length} done`)))
       .when(boxes.some((i) => i.state === "done" && !i.archived), (el) => el.child(tip(this, t, "assistant-archive", "Archive all done", ghostButton(this, t, "assistant-archive",
         { icon: "mods/assistant/icons/archive.svg", label: "Archive all done", size: "micro", act: (cx) => cx.spawn((cx) => this.change(archiveDone, cx)) }), { below: true })))
