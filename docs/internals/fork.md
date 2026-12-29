@@ -42,7 +42,7 @@ Solan, my work assistant: a Claude Code session in `D:\GitHub\jizc\assistant`. I
 - **The plan's lines on the day's page are a format shared with the assistant's own `scripts/lib/plan.mjs`**, `### Archived` included. Change both.
 - **Every three minutes the mod runs the assistant's `scripts/news.mjs --refresh`,** which keeps what GitHub says of my PRs in its `.state`.
 - **Windows runs `assistant.morning` at every unlock,** through a scheduled task that the assistant's `scripts/morning.ps1` installs. The mod starts a session only when the day has none, and opens nothing.
-- **Ask Solan** in a thread's menu types with `hc keys`, as `hc send` always presses Enter. It waits while the session starts or has a question open, since keys would answer that.
+- **Ask Solan** in a thread's menu types with `terminal.send_key`, in the window that shows the terminal: `hc send` always presses Enter, and `hc keys` first waits for 3 seconds without input. It waits while the session starts or has a question open, since keys would answer that.
 
 ## Layout and keys
 

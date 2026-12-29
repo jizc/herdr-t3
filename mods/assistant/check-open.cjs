@@ -17,4 +17,10 @@ assert.deepEqual(plan([session(4, "working")], at(5, 9)), { show: "t1" }, "one s
 assert.deepEqual(plan([session(4, null)], at(4, 17)), { start: true, end: ["t1"] }, "Claude ended and left a shell nobody sees: a new one starts and the shell goes");
 assert.deepEqual(plan([session(4, null, "t1", at(4, 9))], at(4, 9) + 2000), { show: "t1" }, "a second ring while Claude is starting doesn't start another");
 assert.deepEqual(plan([session(4, "idle", "t1"), session(5, "idle", "t2")], at(5, 9)), { show: "t2" }, "of two, the one started last is the assistant");
+const prompt = (...lines) => scope.promptIsEmpty(["❯ an earlier message", "● its answer", "────────", ...lines, "────────", "  Opus"].join("\n"));
+assert.equal(prompt("❯\u{a0}"), true, "an empty prompt");
+assert.equal(prompt("❯\u{a0}      \u{10EEEE}\u{305}\u{30d}\u{10EEEE}\u{305}\u{30e}"), true, "the bird beside it is no text");
+assert.equal(prompt("❯\u{a0}about t7"), false, "a draft");
+assert.equal(prompt("❯\u{a0}", "  a second line"), false, "a draft whose first line is empty");
+assert.equal(scope.promptIsEmpty(""), false, "a screen that couldn't be read");
 console.log("the bell shows today's assistant, starts one fresh one the next day, and never ends one that is working");

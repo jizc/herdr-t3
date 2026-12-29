@@ -2,7 +2,7 @@
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, TextView } from "gpui-base";
 import { checking, closeOverlay, exec, focused, hc, nextCommand, notify, panes, props, readTextFile, run, setShared, settings, setWindowTitle, shared, terminals, theme, watchFolder, window, writeTextFile } from "herdr";
-import { LABEL, plan, running, workday } from "./open.js";
+import { LABEL, plan, promptIsEmpty, running, workday } from "./open.js";
 import { archive, archiveDone, greeting, isQuestion, items, known, mark, plain } from "./day.js";
 import { arrange, dock, docked, fitTop, hasRoom, isFull, isOpen, topPx } from "./dock.js";
 import { inOwnWindow, isApart, otherIsOpen, setApart, showOther, tellOther } from "./apart.js";
@@ -51,7 +51,7 @@ export default class Assistant extends View {
       this.docking = false;
       if (inOwnWindow()) setWindowTitle(NAME);
       // Herdr starts with one window: the assistant's own comes back with it.
-      else if (isApart() && !checking()) cx.spawn(async () => { if (!(await otherIsOpen())) await showOther(); });
+      else if (isApart() && !checking()) cx.spawn(async () => { if (!(await otherIsOpen())) showOther(); });
       // Keeps what GitHub says of my PRs at hand, for the note the assistant gets with each message (scripts/news.mjs in its repo).
       if (!inOwnWindow() && !checking()) cx.timer.every(NEWS_EVERY, (cx) => { if (assistant()) cx.spawn(async () => { await exec("node", [`${FOLDER}\\scripts\\news.mjs`, "--refresh"]).catch(() => {}); }); });
       // The key and the bell reach every shown copy, so the one that always shows does the work: the tab bar goes away on Home.
@@ -77,7 +77,13 @@ export default class Assistant extends View {
     if (command === "apart") { setApart(true); arrange({ open: false }); return showOther(); }
     if (command === "beside") return this.beside();
     // From a thread's menu, with the thread's address.
-    if (command.startsWith("ask:")) { const to = await this.show(cx); if (to) cx.spawn((cx) => this.type(to, command.slice(4), cx)); return; }
+    if (command.startsWith("ask:")) {
+      // Only the window that shows its terminal can type there.
+      if (isApart() && await tellOther(`assistant.${command}`)) return showOther();
+      const to = await this.show(cx);
+      if (to) cx.spawn((cx) => this.type(to, command.slice(4), cx));
+      return;
+    }
     if (command === "morning") { cx.spawn((cx) => this.morning(cx)); return; }
     if (command !== "open") return;
     const { show } = plan(terminals(), Date.now());
@@ -89,8 +95,9 @@ export default class Assistant extends View {
   // Brings it to view where it lives, with a fresh session when the day has none. Its terminal's address, or null when it couldn't start.
   async show(cx) {
     const next = plan(terminals(), Date.now());
-    if (isApart()) cx.spawn(async () => showOther());
-    else if (!inOwnWindow()) {
+    if (isApart()) showOther();
+    else if (inOwnWindow()) this.go(next.show);
+    else {
       this.back = focused()?.pane ?? this.back;
       arrange({ open: true, full: isFull() });
       if (next.show) this.go(next.show);
@@ -130,11 +137,26 @@ export default class Assistant extends View {
 
   // Puts words in its prompt, after what is there, for the person to go on from. A question it has open would take the keys for an
   // answer, and a session that is starting would lose them, so this waits both out.
+  // They go the way the person's own typing does, once its terminal has the keyboard: `hc keys` first waits for some 3 s without input,
+  // and what they last typed there counts. It is for a terminal this window doesn't show, or that lost the keyboard meanwhile.
   async type(address, words, cx) {
-    for (let missing = 0; missing < 20; await cx.sleep(300)) {
+    const press = (...keys) => { for (const key of keys) run("terminal.send_key", { keys: key, terminal: address }); };
+    const empty = async () => promptIsEmpty((await hc(["read", address, "--lines", "0"]).catch(() => null))?.stdout ?? "");
+    for (let missing = 0, unseen = 0; missing < 120; await cx.sleep(50)) {
       const to = terminals().find((t) => t.address === address && t.state === "live");
       if (!to) missing++;
-      else if (to.status && to.status !== "blocked") return core(["keys", address, "space", ...words, "space"], `Couldn't tell ${NAME}`);
+      else if (!to.status || to.status === "blocked") continue;
+      else if (focused()?.terminal === address) {
+        if (!(await empty())) {
+          // Claude's grey suggestion reads as text, and goes at the first key.
+          press("space");
+          await cx.sleep(150);
+          if (!(await empty())) return press(...words, "space");
+          press("backspace");
+        }
+        return press(...words, "space", "-", ">", "space");
+      }
+      else if (isApart() || ++unseen > 20) return core(["keys", address, ...(await empty() ? [] : ["space"]), ...words, "space"], `Couldn't tell ${NAME}`);
     }
   }
 

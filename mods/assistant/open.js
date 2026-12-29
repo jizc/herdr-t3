@@ -19,6 +19,13 @@ export function running(terminals, now) {
   return own.sort((a, b) => b.labels[LABEL].localeCompare(a.labels[LABEL]) || b.created_ms - a.created_ms)[0] ?? null;
 }
 
+// Whether its prompt holds no text, by its screen: the last ❯ and the lines under it, down to the rule. The bird beside it is drawn with
+// characters of its own. Anything unclear counts as text.
+export function promptIsEmpty(screen) {
+  const from = screen.lastIndexOf("❯"), end = screen.indexOf("──", from);
+  return from >= 0 && end >= 0 && !screen.slice(from + 1, end).replace(/\u{10EEEE}\p{M}*/gu, "").trim();
+}
+
 // Whose turn it is: today's session, or a fresh one in place of what earlier days left. One still working is never ended.
 export function plan(terminals, now) {
   const own = running(terminals, now);
