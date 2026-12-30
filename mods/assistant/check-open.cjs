@@ -23,4 +23,4 @@ assert.equal(prompt("❯\u{a0}      \u{10EEEE}\u{305}\u{30d}\u{10EEEE}\u{305}\u{
 assert.equal(prompt("❯\u{a0}about t7"), false, "a draft");
 assert.equal(prompt("❯\u{a0}", "  a second line"), false, "a draft whose first line is empty");
 assert.equal(scope.promptIsEmpty(""), false, "a screen that couldn't be read");
-console.log("the bell shows today's assistant, starts one fresh one the next day, and never ends one that is working");
+console.log("the bird shows today's assistant, starts one fresh one the next day, and never ends one that is working");

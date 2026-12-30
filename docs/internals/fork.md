@@ -36,7 +36,7 @@ Solan, my work assistant: a Claude Code session in `D:\GitHub\jizc\assistant`. I
 
 - **`hc run` starts it without Herdr's labels,** so Spaces and Inbox leave it out. The label `assistant.day` is how the mod finds it, and says which day it belongs to.
 - **Herdr takes a terminal's block out of the layout file when its program ends,** so `dock.js` writes one for each new session. `update.sh` knows that write isn't the person's.
-- **The floating `assistant-keys` block does the work:** the tab bar, with the bell, is gone on Home.
+- **The floating `assistant-keys` block does the work:** the tab bar, with the bird, is gone on Home.
 - **Its own window is a second `herdr-app` on the same core** (`apart.js`), since Herdr's overlay windows can't leave the main one. Its home is `~/.config/herdr-app-assistant`: `update.sh` brings mods, theme and terminal keys each time, and settings only once. `window.cmd` raises either window and passes commands between them, and the shared key `assistant.apart` says where the assistant lives. One window docks it at a time, as a terminal has one size.
 - **That window checks for no updates.** After a Herdr update it runs the old version until it is closed and opened again.
 - **The plan's lines on the day's page are a format shared with the assistant's own `scripts/lib/plan.mjs`**, `### Archived` included. Change both.

@@ -1,4 +1,4 @@
-// The assistant's terminal carries `assistant.day`, the day its session started: the bell writes it, and so does the session's own
+// The assistant's terminal carries `assistant.day`, the day its session started: the bird writes it, and so does the session's own
 // start hook (scripts/session-start.mjs in its repo), as a /clear starts a new day in the same terminal.
 export const LABEL = "assistant.day";
 // Work past midnight still belongs to the evening before, as in the assistant's own workday().

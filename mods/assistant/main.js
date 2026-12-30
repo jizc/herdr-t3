@@ -1,4 +1,4 @@
-// My work assistant, a Claude Code session in its own repo: the bell in the tab bar opens it in a panel beside the work, or in a window of its own.
+// My work assistant, a Claude Code session in its own repo: the bird in the tab bar opens it in a panel beside the work, or in a window of its own.
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, TextView } from "gpui-base";
 import { checking, closeOverlay, exec, focused, hc, nextCommand, notify, panes, props, readTextFile, run, setShared, settings, setWindowTitle, shared, terminals, theme, watchFolder, window, writeTextFile } from "herdr";
@@ -54,7 +54,7 @@ export default class Assistant extends View {
       else if (isApart() && !checking()) cx.spawn(async () => { if (!(await otherIsOpen())) showOther(); });
       // Keeps what GitHub says of my PRs at hand, for the note the assistant gets with each message (scripts/news.mjs in its repo).
       if (!inOwnWindow() && !checking()) cx.timer.every(NEWS_EVERY, (cx) => { if (assistant()) cx.spawn(async () => { await exec("node", [`${FOLDER}\\scripts\\news.mjs`, "--refresh"]).catch(() => {}); }); });
-      // The key and the bell reach every shown copy, so the one that always shows does the work: the tab bar goes away on Home.
+      // The key and the bird reach every shown copy, so the one that always shows does the work: the tab bar goes away on Home.
       cx.spawn(async (cx) => { for (;;) await this.handle(await nextCommand(), cx); });
     }
     // Its own window hears of every agent, as each Herdr window does; the main one tells about the others.
@@ -70,7 +70,7 @@ export default class Assistant extends View {
 
   async close() { for (const watch of Object.values(this.watches)) watch.cancel(); }
 
-  // The bell and its key: open it, go to it, and from inside it, back to the work.
+  // The bird and its key: open it, go to it, and from inside it, back to the work.
   async handle(command, cx) {
     if (command === "close") return this.leave();
     if (command === "fill") { arrange({ open: true, full: !isFull() }); return this.go(assistant()?.address); }
@@ -248,19 +248,19 @@ export default class Assistant extends View {
     const t = theme();
     if (!this.part) return this.others ? div() : this.notice(t);
     if (this.part === "keys") { if (!checking()) this.follow(cx); return div(); }
-    if (this.part === "button") return this.bell(t);
+    if (this.part === "button") return this.bird(t);
     if (this.part === "title") return this.title(t);
     if (this.part === "top") return this.top(t, cx);
     return v_flex().id("assistant-side").size_full().bg(t.surface).border_l(1).border_color(t.border).overflow_y_scrollbar().child(this.today(t).px(16).py(12));
   }
 
-  bell(t) {
+  bird(t) {
     // What it finished shows in its own window, which only that window knows was seen.
     const status = assistant()?.status, open = isOpen(), waiting = !open && (status === "blocked" || (status === "done" && !isApart()));
     const label = waiting ? `${NAME}: has something for you` : NAME, id = "assistant-open";
-    const bell = button(t, id, { icon: "mods/assistant/icons/bell.svg", label, on: open, hot: this.hot === id, color: waiting ? t[status] : undefined })
+    const bird = button(t, id, { icon: "mods/assistant/icons/bird.svg", label, on: open, hot: this.hot === id, color: waiting ? t[status] : undefined })
       .on_hover(glow(this, id)).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(() => run("assistant.open"));
-    return h_flex().size_full().bg(t.chrome).items_center().justify_center().child(tip(this, t, id, label, bell, { action: "assistant.open", below: true }));
+    return h_flex().size_full().bg(t.chrome).items_center().justify_center().child(tip(this, t, id, label, bird, { action: "assistant.open", below: true }));
   }
 
   // Who, when and how far; in its own window also the title bar.
@@ -268,7 +268,7 @@ export default class Assistant extends View {
     const own = inOwnWindow(), full = isFull(), now = new Date(), boxes = items(this.page).filter((i) => i.state !== "note"), done = boxes.filter((i) => i.state === "done").length;
     const icon = (id, name, label, command) => tip(this, t, id, label, ghostButton(this, t, id, { icon: `mods/assistant/icons/${name}.svg`, label, act: () => run(command) }), { below: true });
     return h_flex().w_full().h(TITLE).pl(16).pr(own ? 0 : 8).gap(8).items_center().text_size(12).text_color(t.muted)
-      .child(svg("mods/assistant/icons/bell.svg").size(14).flex_none().text_color(t.accent))
+      .child(svg("mods/assistant/icons/bird.svg").size(14).flex_none().text_color(t.accent))
       .child(div().flex_none().text_size(13).font_semibold().text_color(t.foreground).child(NAME))
       .child(div().flex_1().min_w(0).truncate().child(`${greeting(now.getHours())}, ${PERSON} · ${WEEKDAYS[now.getDay()]} ${now.getDate()} ${MONTHS[now.getMonth()]}`))
       .when(boxes.length > 0, (el) => el.child(div().flex_none().child(`${done} of ${boxes.length} done`)))

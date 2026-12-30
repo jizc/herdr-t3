@@ -261,7 +261,7 @@ function items(p, git, extra = {}) {
 // time, drawn as the card's menu draws them, with none.
 function menuIcon(command, label, args) {
   if (command === "snooze-preset" || command === "custom-snooze") return null;
-  const name = command === "copy" ? "copy" : command.startsWith("assistant.ask:") ? "bell" : command.startsWith("t3-tabs.settle") ? (label === "Settle" ? "check" : "undo") : command.startsWith("t3-tabs.pin:") ? "pin"
+  const name = command === "copy" ? "copy" : command.startsWith("assistant.ask:") ? "bird" : command.startsWith("t3-tabs.settle") ? (label === "Settle" ? "check" : "undo") : command.startsWith("t3-tabs.pin:") ? "pin"
     : command.startsWith("t3-tabs.unpin:") ? "pin-off" : command === "snooze" ? "alarm-clock" : command.startsWith("t3-tabs.wake:") ? "alarm-clock-off"
     : command.startsWith("t3-tabs.unread:") ? "circle-dot"
     : command === "icon" ? "image" : command === "icon.reset" ? "image-off" : command === "color" ? "palette" : command === "explorer" ? "folder"

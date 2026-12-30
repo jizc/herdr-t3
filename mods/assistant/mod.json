@@ -1,5 +1,5 @@
 {
   "place": "none",
   "title": "Solan",
-  "palette": [{ "title": "Open Solan", "command": "assistant.open", "words": "assistant brief day bell" }]
+  "palette": [{ "title": "Open Solan", "command": "assistant.open", "words": "assistant brief day bird" }]
 }
